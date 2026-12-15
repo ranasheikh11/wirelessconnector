@@ -34,7 +34,15 @@ jobs:
 
       - run: flutter config --enable-${{ matrix.target }}-desktop
       - run: flutter pub get
-      - run: flutter build ${{ matrix.target }} --release
+      - name: Build
+        shell: bash
+        run: |
+          set -o pipefail
+          flutter build ${{ matrix.target }} --release 2>&1 | tee build.log || {
+            # Surface the end of the log as a public annotation so failures are easy to read.
+            echo "::error title=Build failed::$(tail -n 40 build.log | sed -e 's/%/%25/g' -e ':a;N;$!ba;s/\n/%0A/g')"
+            exit 1
+          }
 
       - name: Package (macOS)
         if: matrix.target == 'macos'
