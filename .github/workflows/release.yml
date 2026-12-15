@@ -40,7 +40,7 @@ jobs:
           set -o pipefail
           flutter build ${{ matrix.target }} --release 2>&1 | tee build.log || {
             # Surface the end of the log as a public annotation so failures are easy to read.
-            echo "::error title=Build failed::$(tail -n 40 build.log | sed -e 's/%/%25/g' -e ':a;N;$!ba;s/\n/%0A/g')"
+            echo "::error title=Build failed::$(tail -n 40 build.log | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
             exit 1
           }
 
