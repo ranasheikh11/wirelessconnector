@@ -1,71 +1,47 @@
-# WirelessConnect 📱⚡️
+# WirelessConnect
 
-A lightning-fast, wireless screen mirroring and Android device management tool for macOS and Windows. Experience zero-latency screen mirroring with seamless wireless debugging.
+See your Android phone on your Mac, Windows or Linux computer, control it with the mouse and keyboard, take screenshots and move files. Over Wi-Fi or USB.
 
-<!-- Add your hero screenshot here -->
-![WirelessConnect App](docs/images/hero_image.png)
+**Website and troubleshooting guide:** https://ranasheikh11.github.io/wirelessconnector/
 
-## 🚀 Features
-- **Ultra-Low Latency Mirroring**: Uses `scrcpy` under the hood with hardware acceleration (H.265) for 60fps real-time mirroring.
-- **Wireless ADB Setup**: Connect to your Android device over Wi-Fi without dealing with terminal commands.
-- **Instant Screenshots**: Capture device screens directly to your computer's clipboard with one click.
-- **Cross-Platform**: Works flawlessly on both macOS and Windows.
+## Download
 
----
+Latest release: https://github.com/ranasheikh11/wirelessconnector/releases/latest
 
-## 📥 Installation Guide
+| System | File |
+|---|---|
+| macOS (Apple silicon and Intel) | `WirelessConnect-macOS.dmg` |
+| Windows 10+ (64-bit) | `WirelessConnect-Windows.zip` |
+| Linux (x86_64, GTK 3) | `WirelessConnect-Linux.tar.gz` |
 
-### For macOS Users
-1. **Install Prerequisites**: You need `adb` and `scrcpy` installed on your Mac. Open Terminal and run:
-   ```bash
-   brew install android-platform-tools scrcpy
-   ```
-2. **Download the App**: Go to the [Releases](../../releases) tab and download `WirelessConnect-macOS.zip`.
-3. **Install**: Extract the `.zip` file and drag `wirelessconnect.app` into your **Applications** folder.
-4. **Run**: Double click to open. *(If you see a security warning, right-click the app and select 'Open')*.
+Each release also has `SHA256SUMS.txt`.
 
-### For Windows Users
-1. **Install Prerequisites**: 
-   - Download the latest [Scrcpy for Windows (includes ADB)](https://github.com/Genymobile/scrcpy/releases).
-   - Extract it and add the folder path to your Windows Environment Variables (`PATH`).
-2. **Download the App**: Go to the [Releases](../../releases) tab and download `WirelessConnect-Windows.zip`.
-3. **Install & Run**: Extract the folder and double-click `wirelessconnect.exe` to launch the app.
+macOS one-line install (checks the checksum for you):
 
----
+```bash
+curl -fsSL https://raw.githubusercontent.com/ranasheikh11/wirelessconnector/main/install.sh | bash
+```
 
-## 🛠️ How to Connect Your Phone (Wireless Debugging)
+On first launch the app offers to download scrcpy and adb (about 10 to 18 MB) from scrcpy's official release. It asks first and verifies a pinned SHA-256 before using the file.
 
-To connect your phone to the app for the first time, follow these steps:
+## Connect a phone
 
-**Step 1: Enable Wireless Debugging on Phone**
-- Go to Phone **Settings** > **Developer Options**.
-- Turn on **Wireless Debugging**.
+1. On the phone: Settings, About phone, tap **Build number** 7 times. Then Developer options, **Wireless debugging** on.
+2. In the app press **Add device**, choose **Pair device with QR code** on the phone and scan.
+3. Or plug in a USB cable and tap **Allow** on the phone.
 
-<!-- Upload an image showing developer options on phone -->
-![Enable Wireless Debugging](docs/images/step1_dev_options.png)
+If Wi-Fi pairing does nothing, your router may be isolating Wi-Fi devices. Use a USB cable or the phone's hotspot. More in the [troubleshooting guide](https://ranasheikh11.github.io/wirelessconnector/#help).
 
-**Step 2: Pair Device**
-- In Wireless Debugging settings, tap **"Pair device with pairing code"**.
-- Open the **WirelessConnect** app on your computer, click **"+"** or **"Pair New Device"**.
-- Enter the **IP Address**, **Port**, and the **6-digit Pairing Code** shown on your phone.
+## Privacy
 
-<!-- Upload an image showing the pairing screen in the app with an arrow pointing to the add button -->
-![Pair Device](docs/images/step2_pairing.png)
+No accounts, no analytics. The only network request the app makes is the optional scrcpy download. The activity log stays in memory and on your computer until you copy or save it.
 
-**Step 3: Connect & Mirror**
-- Once paired, your device will appear in the sidebar. 
-- Click the **Connect** icon next to it.
-- Click **"Open Live Screen"** to start the ultra-fast 60fps mirror!
+## Build from source
 
-<!-- Upload an image showing the connected state and the Open Live Screen button -->
-![Live Screen](docs/images/step3_live_screen.png)
+```bash
+flutter pub get
+flutter run -d macos     # or windows, linux
+flutter test
+```
 
----
-
-## 💡 Troubleshooting
-- **Live Screen not opening?** Make sure `scrcpy` is correctly installed and accessible in your system's PATH.
-- **Connection failed?** Ensure both your computer and phone are connected to the **same Wi-Fi network**.
-
-## 📝 License
-This project is open-source and available under the [MIT License](LICENSE).
-# wirelessconnector
+Releases are built by GitHub Actions: push a tag such as `v1.1.0` and `.github/workflows/release.yml` builds all three apps and publishes them. The website in `web/` is deployed by `deploy-pages.yml` (enable Pages with source "GitHub Actions" in the repository settings).

@@ -1,0 +1,85 @@
+name: Release
+
+# Push a tag like v1.1.0 to build all three apps and publish a GitHub release.
+# "Run workflow" in the Actions tab builds them without publishing.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: macOS,   os: macos-latest,   target: macos }
+          - { name: Windows, os: windows-latest, target: windows }
+          - { name: Linux,   os: ubuntu-latest,  target: linux }
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Linux build dependencies
+        if: matrix.target == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build pkg-config libgtk-3-dev
+
+      - run: flutter config --enable-${{ matrix.target }}-desktop
+      - run: flutter pub get
+      - run: flutter build ${{ matrix.target }} --release
+
+      - name: Package (macOS)
+        if: matrix.target == 'macos'
+        run: |
+          APP=build/macos/Build/Products/Release/wirelessconnect.app
+          # Ad-hoc signature: not a paid certificate, but avoids "app is damaged" on Apple silicon.
+          codesign --force --deep --sign - "$APP"
+          mkdir dmg
+          cp -R "$APP" dmg/
+          ln -s /Applications dmg/Applications
+          hdiutil create -volname WirelessConnect -srcfolder dmg -ov -format UDZO WirelessConnect-macOS.dmg
+
+      - name: Package (Windows)
+        if: matrix.target == 'windows'
+        shell: pwsh
+        run: Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath WirelessConnect-Windows.zip
+
+      - name: Package (Linux)
+        if: matrix.target == 'linux'
+        run: tar -czf WirelessConnect-Linux.tar.gz -C build/linux/x64/release/bundle .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WirelessConnect-${{ matrix.name }}
+          path: WirelessConnect-*
+          if-no-files-found: error
+
+  publish:
+    name: Publish release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Checksums
+        working-directory: dist
+        run: sha256sum WirelessConnect-* > SHA256SUMS.txt && cat SHA256SUMS.txt
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true

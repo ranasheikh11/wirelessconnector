@@ -1,16 +1,15 @@
-import 'dart:io';
-import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/adb_service.dart';
 import '../../core/app_theme.dart';
+import '../../core/device_model.dart';
 import '../../core/device_provider.dart';
-import '../../core/logger.dart';
-
-/// Right-side info & control panel
 import '../../features/file_manager/file_manager_view.dart';
+import '../../features/setup/setup_dialog.dart';
+import '../common/ui.dart';
 
+/// Right-hand panel: info and actions for the selected phone.
 class ControlPanel extends StatefulWidget {
   const ControlPanel({super.key});
 
@@ -19,539 +18,243 @@ class ControlPanel extends StatefulWidget {
 }
 
 class _ControlPanelState extends State<ControlPanel> {
-  final _textController = TextEditingController();
-
-  String get _scrcpyInstallCmd {
-    if (Platform.isMacOS) return 'brew install scrcpy android-platform-tools';
-    if (Platform.isWindows) return 'scoop install scrcpy';
-    return 'sudo apt install scrcpy adb';
-  }
-
-  bool _isInstallingScrcpy = false;
-
-  Future<void> _installScrcpy() async {
-    setState(() => _isInstallingScrcpy = true);
-    AppLogger.log('\$ $_scrcpyInstallCmd');
-    
-    try {
-      final parts = _scrcpyInstallCmd.split(' ');
-      final cmd = parts.first;
-      final args = parts.sublist(1);
-      
-      final process = await Process.start(cmd, args);
-      process.stdout.transform(utf8.decoder).listen((data) {
-        AppLogger.log(data.trim());
-      });
-      process.stderr.transform(utf8.decoder).listen((data) {
-        AppLogger.log(data.trim());
-      });
-      
-      final exitCode = await process.exitCode;
-      AppLogger.log('Install completed with exit code $exitCode. Please restart the app to apply changes.');
-    } catch (e) {
-      AppLogger.log('Install failed: $e');
-    } finally {
-      if (mounted) setState(() => _isInstallingScrcpy = false);
-    }
-  }
+  final _text = TextEditingController();
 
   @override
   void dispose() {
-    _textController.dispose();
+    _text.dispose();
     super.dispose();
+  }
+
+  Future<void> _send(DeviceProvider p) async {
+    final value = _text.text;
+    if (await p.typeText(value)) _text.clear();
   }
 
   @override
   Widget build(BuildContext context) {
-    return Consumer<DeviceProvider>(
-      builder: (context, provider, _) {
-        final device = provider.selectedDevice;
+    final p = context.watch<DeviceProvider>();
+    final d = p.selectedDevice;
 
-        return Container(
-          width: 240,
-          color: AppColors.surface,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _buildPanelHeader(context),
-              const Divider(height: 1),
-              Expanded(
-                child: device == null
-                    ? _buildEmptyState(context)
-                    : _buildDeviceDetail(context, provider),
+    return Container(
+      width: 268,
+      color: AppColors.panel,
+      child: d == null
+          ? const Center(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Text('Select a device to see its details and controls.',
+                    textAlign: TextAlign.center, style: TextStyle(fontSize: 12.5, color: AppColors.textFaint, height: 1.5)),
               ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  // ─── Header ──────────────────────────────────────
-  Widget _buildPanelHeader(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-      child: Text(
-        'Device Info',
-        style: Theme.of(context).textTheme.titleMedium,
-      ),
-    );
-  }
-
-  Widget _buildEmptyState(BuildContext context) {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          const Icon(Icons.info_outline_rounded,
-              color: AppColors.textTertiary, size: 40),
-          const SizedBox(height: 10),
-          Text(
-            'No device selected',
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ─── Device detail ───────────────────────────────
-  Widget _buildDeviceDetail(BuildContext context, DeviceProvider provider) {
-    final device = provider.selectedDevice!;
-
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Device card
-          _InfoCard(
-            children: [
-              _InfoRow(
-                  icon: Icons.phone_android_rounded,
-                  label: 'Model',
-                  value: device.displayName),
-              _InfoRow(
-                  icon: Icons.android_rounded,
-                  label: 'Android',
-                  value: device.androidVersion.isEmpty
-                      ? '—'
-                      : device.androidVersion),
-              _InfoRow(
-                  icon: Icons.battery_5_bar_rounded,
-                  label: 'Battery',
-                  value: '${device.batteryLevel}%',
-                  valueColor: device.batteryLevel < 20
-                      ? AppColors.error
-                      : AppColors.connected),
-              _InfoRow(
-                  icon: Icons.wifi_rounded,
-                  label: 'IP',
-                  value: device.shortId),
-              _InfoRow(
-                  icon: Icons.circle_rounded,
-                  label: 'Status',
-                  value: device.isConnected ? 'Connected' : 'Disconnected',
-                  valueColor: device.isConnected
-                      ? AppColors.connected
-                      : AppColors.error),
-            ],
-          ).animate().fadeIn(duration: 300.ms),
-
-          const SizedBox(height: 14),
-
-          // ── Live Screen (Scrcpy) ─────────────────────────
-          _sectionLabel(context, 'Live Screen'),
-          const SizedBox(height: 8),
-          _InfoCard(
-            children: [
-              Row(
-                children: [
-                  Icon(
-                    Icons.cast_rounded,
-                    color: provider.isScrcpyAvailable
-                        ? AppColors.accent
-                        : AppColors.textTertiary,
-                    size: 15,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Scrcpy Mirror',
-                          style: TextStyle(
-                              color: AppColors.textPrimary, fontSize: 13),
-                        ),
-                        Text(
-                          provider.isScrcpyAvailable
-                              ? 'Real-time · 0 latency'
-                              : 'Not installed',
-                          style: TextStyle(
-                            color: provider.isScrcpyAvailable
-                                ? AppColors.connected
-                                : AppColors.textTertiary,
-                            fontSize: 10,
-                          ),
-                        ),
-                      ],
-                    ),
+            )
+          : ListView(
+              padding: const EdgeInsets.all(18),
+              children: [
+                _header(d),
+                const SizedBox(height: 20),
+                if (d.isReady) ..._controls(p, d),
+                if (d.isConnected && d.transport == Transport.wifi) ...[
+                  const SizedBox(height: 26),
+                  TextButton.icon(
+                    onPressed: () => p.disconnect(d),
+                    style: TextButton.styleFrom(foregroundColor: AppColors.danger, alignment: Alignment.centerLeft),
+                    icon: const Icon(Icons.link_off_rounded, size: 16),
+                    label: const Text('Disconnect'),
                   ),
                 ],
-              ),
-              const SizedBox(height: 8),
-              provider.isScrcpyAvailable
-                  ? _ActionButton(
-                      icon: Icons.play_circle_fill_rounded,
-                      label: 'Open Live Screen',
-                      color: const Color(0xFF30D158),
-                      loading: provider.isScrcpyRunning,
-                      onTap: () async {
-                        final ok = await provider.launchLiveScreen();
-                        if (!ok && context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Could not launch scrcpy'),
-                              backgroundColor: Colors.red,
-                            ),
-                          );
-                        }
-                      },
-                    )
-                  : Column(
-                      children: [
-                        InkWell(
-                          onTap: _isInstallingScrcpy ? null : _installScrcpy,
-                          borderRadius: BorderRadius.circular(8),
-                          child: Container(
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: AppColors.bg,
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: AppColors.border),
-                            ),
-                            child: Row(
-                              children: [
-                                _isInstallingScrcpy 
-                                  ? const SizedBox(
-                                      width: 13, height: 13, 
-                                      child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.accent)
-                                    )
-                                  : const Icon(Icons.terminal_rounded, size: 13, color: AppColors.textTertiary),
-                                const SizedBox(width: 6),
-                                Expanded(
-                                  child: Text(
-                                    _scrcpyInstallCmd,
-                                    style: const TextStyle(
-                                      fontFamily: 'monospace',
-                                      fontSize: 11,
-                                      color: AppColors.accent,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        const Text(
-                          'Click to install scrcpy for 60fps live preview',
-                          style: TextStyle(
-                            color: AppColors.textTertiary,
-                            fontSize: 10,
-                          ),
-                          textAlign: TextAlign.center,
-                        ),
-                      ],
-                    ),
-            ],
-          ),
-
-
-          const SizedBox(height: 14),
-
-          // ── File Manager ─────────────────────────
-          _sectionLabel(context, 'Device Storage'),
-          const SizedBox(height: 8),
-          _InfoCard(
-            children: [
-              _ActionButton(
-                icon: Icons.folder_open_rounded,
-                label: 'Open File Manager',
-                color: Colors.blueAccent,
-                onTap: () {
-                  showDialog(
-                    context: context,
-                    builder: (context) => Dialog(
-                      backgroundColor: const Color(0xFF1E1E1E),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                      child: SizedBox(
-                        width: 800,
-                        height: 600,
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(12),
-                          child: FileManagerView(
-                            deviceId: device.id,
-                            adbService: provider.adbService,
-                            onClose: () => Navigator.pop(context),
-                          ),
-                        ),
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 20),
-          const Divider(),
-          const SizedBox(height: 8),
-
-          // Disconnect
-          _ActionButton(
-            icon: Icons.link_off_rounded,
-            label: 'Disconnect',
-            color: AppColors.error,
-            onTap: () => provider.disconnectDevice(device),
-          ),
-
-          const SizedBox(height: 16),
-        ],
-      ),
+              ],
+            ),
     );
   }
 
+  Widget _header(DeviceInfo d) {
+    final meta = [
+      if (d.manufacturer.isNotEmpty) d.manufacturer,
+      if (d.androidVersion.isNotEmpty) 'Android ${d.androidVersion}',
+    ].join(' · ');
 
-
-
-
-  Widget _sectionLabel(BuildContext context, String label) {
-    return Text(
-      label.toUpperCase(),
-      style: const TextStyle(
-        color: AppColors.textTertiary,
-        fontSize: 10,
-        fontWeight: FontWeight.w700,
-        letterSpacing: 0.8,
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(d.displayName, style: Theme.of(context).textTheme.headlineSmall, maxLines: 2, overflow: TextOverflow.ellipsis),
+        if (meta.isNotEmpty) ...[
+          const SizedBox(height: 3),
+          Text(meta, style: const TextStyle(fontSize: 12.5, color: AppColors.textMuted)),
+        ],
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            _Chip(d.transport == Transport.usb ? Icons.usb_rounded : Icons.wifi_rounded, d.connectionLabel),
+            if (d.isReady && d.batteryLevel >= 0)
+              _Chip(
+                d.batteryLevel <= 20 ? Icons.battery_alert_rounded : Icons.battery_full_rounded,
+                '${d.batteryLevel}%',
+                color: d.batteryLevel <= 20 ? AppColors.danger : null,
+              ),
+          ],
+        ),
+      ],
     );
+  }
+
+  List<Widget> _controls(DeviceProvider p, DeviceInfo d) {
+    final mirroring = p.isMirroring(d.id);
+    final launching = p.isLaunching(d.id);
+
+    return [
+      if (p.isScrcpyAvailable)
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton.icon(
+            onPressed: (mirroring || launching) ? null : p.launchMirror,
+            icon: launching
+                ? const SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.onAccent))
+                : Icon(mirroring ? Icons.check_rounded : Icons.cast_rounded, size: 17),
+            label: Text(mirroring ? 'Mirror is open' : (launching ? 'Opening…' : 'Mirror screen')),
+          ),
+        )
+      else ...[
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton.icon(
+            onPressed: () async {
+              final ok = await showDialog<bool>(context: context, builder: (_) => const SetupDialog());
+              if (ok == true) await p.initialize();
+            },
+            icon: const Icon(Icons.download_rounded, size: 17),
+            label: const Text('Set up mirroring'),
+          ),
+        ),
+        const SizedBox(height: 6),
+        const Text('A small one-time download. You can still use the preview, screenshots and files.',
+            style: TextStyle(fontSize: 11.5, color: AppColors.textFaint, height: 1.4)),
+      ],
+      const SizedBox(height: 10),
+      Row(
+        children: [
+          Expanded(child: TileButton(icon: Icons.photo_camera_outlined, label: 'Screenshot', onTap: p.takeScreenshot)),
+          const SizedBox(width: 10),
+          Expanded(
+            child: TileButton(
+              icon: Icons.folder_open_rounded,
+              label: 'Files',
+              onTap: () => showDialog(
+                context: context,
+                builder: (_) => Dialog(
+                  insetPadding: const EdgeInsets.all(28),
+                  child: SizedBox(
+                    width: 820,
+                    height: 560,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(14),
+                      child: FileManagerView(deviceId: d.id, deviceName: d.displayName, onClose: () => Navigator.pop(context)),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: 26),
+      const SectionLabel('Type on the phone'),
+      Row(
+        children: [
+          Expanded(
+            child: SizedBox(
+              height: 38,
+              child: TextField(
+                controller: _text,
+                style: const TextStyle(fontSize: 13),
+                decoration: const InputDecoration(hintText: 'Text to send…'),
+                onSubmitted: (_) => _send(p),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          IconTap(icon: Icons.send_rounded, tooltip: 'Send', size: 17, color: AppColors.accent, onTap: () => _send(p)),
+        ],
+      ),
+      const SizedBox(height: 4),
+      const Text('Click a text field on the phone first.', style: TextStyle(fontSize: 11.5, color: AppColors.textFaint)),
+      const SizedBox(height: 22),
+      const SectionLabel('Buttons'),
+      Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          _Key(Icons.volume_down_rounded, 'Volume down', () => p.pressKey(AdbKeyCodes.volumeDown)),
+          _Key(Icons.volume_up_rounded, 'Volume up', () => p.pressKey(AdbKeyCodes.volumeUp)),
+          _Key(Icons.power_settings_new_rounded, 'Power / lock screen', () => p.pressKey(AdbKeyCodes.power)),
+          _Key(Icons.notifications_none_rounded, 'Notifications', () => p.pressKey(AdbKeyCodes.notifications)),
+          _Key(Icons.backspace_outlined, 'Delete', () => p.pressKey(AdbKeyCodes.delete)),
+        ],
+      ),
+      const SizedBox(height: 22),
+      const SectionLabel('Preview'),
+      Row(
+        children: [
+          const Expanded(
+            child: Text('Keep the preview updating', style: TextStyle(fontSize: 12.5)),
+          ),
+          Switch(
+            value: p.livePreview,
+            onChanged: p.setLivePreview,
+            activeThumbColor: AppColors.onAccent,
+            activeTrackColor: AppColors.accent,
+            inactiveTrackColor: AppColors.raised,
+            inactiveThumbColor: AppColors.textMuted,
+            trackOutlineColor: WidgetStateProperty.all(AppColors.line),
+          ),
+        ],
+      ),
+      const Text('Refreshes about once a second. For smooth video use “Mirror screen”.',
+          style: TextStyle(fontSize: 11.5, color: AppColors.textFaint, height: 1.4)),
+    ];
   }
 }
 
-// ─── Reusable sub-widgets ──────────────────────────────────────────────────
-
-class _InfoCard extends StatelessWidget {
-  final List<Widget> children;
-
-  const _InfoCard({required this.children});
+class _Chip extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color? color;
+  const _Chip(this.icon, this.label, {this.color});
 
   @override
   Widget build(BuildContext context) {
     return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
       decoration: BoxDecoration(
-        color: AppColors.surfaceAlt,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.border.withOpacity(0.5)),
+        color: AppColors.raised,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.line),
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: children,
-      ),
-    );
-  }
-}
-
-class _InfoRow extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final String value;
-  final Color? valueColor;
-
-  const _InfoRow({
-    required this.icon,
-    required this.label,
-    required this.value,
-    this.valueColor,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, color: AppColors.textTertiary, size: 13),
-          const SizedBox(width: 6),
-          Text(
-            label,
-            style: const TextStyle(
-                color: AppColors.textSecondary, fontSize: 12),
-          ),
-          const Spacer(),
-          Flexible(
-            child: Text(
-              value,
-              style: TextStyle(
-                color: valueColor ?? AppColors.textPrimary,
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
-              ),
-              textAlign: TextAlign.right,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
+          Icon(icon, size: 13, color: color ?? AppColors.textMuted),
+          const SizedBox(width: 5),
+          Text(label, style: TextStyle(fontSize: 11.5, color: color ?? AppColors.text)),
         ],
       ),
     );
   }
 }
 
-class _ActionButton extends StatefulWidget {
+class _Key extends StatelessWidget {
   final IconData icon;
-  final String label;
-  final Color color;
+  final String tip;
   final VoidCallback onTap;
-  final bool enabled;
-  final bool loading;
-
-  const _ActionButton({
-    required this.icon,
-    required this.label,
-    required this.color,
-    required this.onTap,
-    // ignore: unused_element_parameter
-    this.enabled = true,
-    this.loading = false,
-  });
+  const _Key(this.icon, this.tip, this.onTap);
 
   @override
-  State<_ActionButton> createState() => _ActionButtonState();
-}
-
-class _ActionButtonState extends State<_ActionButton> {
-  bool _hovered = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final active = widget.enabled && !widget.loading;
-
-    return MouseRegion(
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      cursor: active ? SystemMouseCursors.click : SystemMouseCursors.basic,
-      child: GestureDetector(
-        onTap: active ? widget.onTap : null,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          decoration: BoxDecoration(
-            color: _hovered && active
-                ? widget.color.withOpacity(0.15)
-                : AppColors.surfaceAlt,
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(
-              color: active
-                  ? widget.color.withOpacity(0.4)
-                  : AppColors.border.withOpacity(0.3),
-            ),
-          ),
-          child: Row(
-            children: [
-              if (widget.loading)
-                SizedBox(
-                  width: 14,
-                  height: 14,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: widget.color,
-                  ),
-                )
-              else
-                Icon(widget.icon,
-                    color: active ? widget.color : AppColors.textTertiary,
-                    size: 15),
-              const SizedBox(width: 8),
-              Text(
-                widget.label,
-                style: TextStyle(
-                  color: active ? AppColors.textPrimary : AppColors.textTertiary,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SmallButton extends StatefulWidget {
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-  final bool enabled;
-
-  const _SmallButton({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-    // ignore: unused_element_parameter
-    this.enabled = true,
-  });
-
-  @override
-  State<_SmallButton> createState() => _SmallButtonState();
-}
-
-class _SmallButtonState extends State<_SmallButton> {
-  bool _pressed = false;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTapDown: (_) {
-        if (widget.enabled) setState(() => _pressed = true);
-      },
-      onTapUp: (_) {
-        setState(() => _pressed = false);
-        if (widget.enabled) widget.onTap();
-      },
-      onTapCancel: () => setState(() => _pressed = false),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 100),
-        padding: const EdgeInsets.symmetric(vertical: 9),
-        decoration: BoxDecoration(
-          color: _pressed ? AppColors.accent.withOpacity(0.2) : AppColors.surfaceAlt,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: AppColors.border.withOpacity(0.5)),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              widget.icon,
-              color: widget.enabled ? AppColors.textPrimary : AppColors.textTertiary,
-              size: 14,
-            ),
-            const SizedBox(width: 5),
-            Text(
-              widget.label,
-              style: TextStyle(
-                color:
-                    widget.enabled ? AppColors.textPrimary : AppColors.textTertiary,
-                fontSize: 11,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => IconTap(
+        icon: icon,
+        tooltip: tip,
+        onTap: onTap,
+        size: 18,
+        color: AppColors.text,
+        hoverColor: AppColors.raised,
+      );
 }

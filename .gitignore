@@ -47,3 +47,6 @@ temp_interactive_push.bat
 .gitignore
 config.bat
 node_modules
+
+# Separate landing-page repository checked out inside this folder
+wirelessconnector-landing-page/

@@ -1,15 +1,21 @@
 import 'dart:async';
 import 'dart:math';
+
 import 'package:flutter/material.dart';
-import 'package:flutter_animate/flutter_animate.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
-import '../../core/app_theme.dart';
 import '../../core/adb_service.dart';
+import '../../core/app_theme.dart';
 import '../../core/device_provider.dart';
+import '../../core/logger.dart';
+import '../../widgets/common/ui.dart';
 
-/// Dialog for pairing a new Android device via Wireless Debugging
+enum _Mode { qr, code, direct }
+
+/// Adds a phone over Wi-Fi: scan a QR code, type a pairing code, or connect
+/// straight to an IP and port.
 class PairingDialog extends StatefulWidget {
   const PairingDialog({super.key});
 
@@ -18,795 +24,453 @@ class PairingDialog extends StatefulWidget {
 }
 
 class _PairingDialogState extends State<PairingDialog> {
-  int _step = 0; // 0=guide, 1=pairing inputs, 2=connecting, 3=done
+  _Mode _mode = _Mode.qr;
 
-  final _ipController = TextEditingController();
-  final _pairPortController = TextEditingController();
-  final _pairCodeController = TextEditingController();
-  final _connectPortController = TextEditingController(text: '5555');
+  final _ip = TextEditingController();
+  final _pairPort = TextEditingController();
+  final _code = TextEditingController();
+  final _connectPort = TextEditingController();
 
-  String? _pairError;
-  bool _isPairing = false;
+  String? _error;
+  String _busyLabel = '';
+  bool _busy = false;
+  bool _done = false;
 
-  // mDNS Discovery
-  List<MdnsDevice> _discoveredDevices = [];
-  Timer? _mdnsTimer;
-  bool _isScanning = false;
+  // QR
+  String _qrName = '';
+  String _qrSecret = '';
+  DateTime _qrMadeAt = DateTime.now();
+  Timer? _timer;
+  bool _checking = false;
+  String _seen = 'Scanning…';
+  String _lastSeenLogged = '';
 
-  // QR Pairing
-  String? _qrServiceName;
-  String? _qrPassword;
-  Timer? _qrTimer;
+  // Discovered phones (pairing-code tab)
+  List<MdnsDevice> _found = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _newQr();
+    _startPolling();
+  }
 
   @override
   void dispose() {
-    _mdnsTimer?.cancel();
-    _qrTimer?.cancel();
-    _ipController.dispose();
-    _pairPortController.dispose();
-    _pairCodeController.dispose();
-    _connectPortController.dispose();
+    _timer?.cancel();
+    for (final c in [_ip, _pairPort, _code, _connectPort]) {
+      c.dispose();
+    }
     super.dispose();
   }
 
-  void _startMdnsScan() {
-    _mdnsTimer?.cancel();
-    _scanMdns();
-    _mdnsTimer = Timer.periodic(const Duration(seconds: 3), (_) => _scanMdns());
+  // ── QR / discovery ────────────────────────────────────────
+
+  void _newQr() {
+    final r = Random.secure();
+    String digits(int n) => List.generate(n, (_) => r.nextInt(10)).join();
+    _qrName = 'wc-${digits(6)}';
+    _qrSecret = digits(8);
+    _qrMadeAt = DateTime.now();
   }
 
-  void _startQrScan() {
-    _generateQrData();
-    _qrTimer?.cancel();
-    _qrTimer = Timer.periodic(const Duration(seconds: 2), (_) => _checkQrMdns());
+  void _startPolling() {
+    _timer?.cancel();
+    _timer = Timer.periodic(const Duration(seconds: 2), (_) => _poll());
   }
 
-  void _generateQrData() {
-    final rand = Random();
-    _qrServiceName = 'adb-cli-${rand.nextInt(900000) + 100000}';
-    _qrPassword = '${rand.nextInt(900000) + 100000}';
-  }
+  Future<void> _poll() async {
+    if (!mounted || _busy || _done || _checking || _mode == _Mode.direct) return;
+    _checking = true;
+    try {
+      final list = await context.read<DeviceProvider>().adb.discoverMdns();
+      if (!mounted) return;
 
-  Future<void> _checkQrMdns() async {
-    if (!mounted || _isPairing) return;
-    final provider = context.read<DeviceProvider>();
-    final devices = await provider.adbService.discoverMdnsDevices();
-    for (var d in devices) {
-      if (d.name == _qrServiceName) {
-        _qrTimer?.cancel();
-        // Found it! Initiate pairing automatically
-        setState(() {
-          _ipController.text = d.ip;
-          _pairPortController.text = d.port;
-          _pairCodeController.text = _qrPassword!;
-        });
-        _doPair();
-        break;
+      final pairing = list.where((d) => d.isPairing).toList();
+      final summary = pairing.isEmpty
+          ? 'No phone in pairing mode seen on this network yet.'
+          : 'Seen: ${pairing.map((d) => '${d.name} (${d.ip})').join(', ')}';
+      if (summary != _lastSeenLogged) {
+        _lastSeenLogged = summary;
+        AppLogger.log('[Discovery] $summary  |  expecting $_qrName');
       }
+      if (_seen != summary) setState(() => _seen = summary);
+
+      if (_mode == _Mode.qr) {
+        if (DateTime.now().difference(_qrMadeAt) > const Duration(minutes: 3)) {
+          setState(_newQr); // keep the code short-lived
+          return;
+        }
+        final hit = list.where((d) => d.isPairing && d.name == _qrName).firstOrNull;
+        if (hit != null) {
+          await _pair(hit.ip, hit.port, _qrSecret, fromQr: true);
+        }
+      } else {
+        setState(() => _found = list.where((d) => d.isPairing).toList());
+      }
+    } finally {
+      _checking = false;
     }
   }
 
-  Future<void> _scanMdns() async {
-    if (!mounted || _isScanning) return;
-    _isScanning = true;
-    final provider = context.read<DeviceProvider>();
-    final devices = await provider.adbService.discoverMdnsDevices();
-    if (mounted) {
-      setState(() {
-        _discoveredDevices = devices;
-      });
-    }
-    _isScanning = false;
+  // ── Actions ───────────────────────────────────────────────
+
+  Future<void> _pair(String ip, String port, String code, {bool fromQr = false}) async {
+    setState(() {
+      _busy = true;
+      _busyLabel = 'Pairing…';
+      _error = null;
+    });
+    final p = context.read<DeviceProvider>();
+    final connectPort = _connectPort.text.trim();
+
+    // Show the second phase as soon as pairing itself is over.
+    final labelTimer = Timer(const Duration(seconds: 3), () {
+      if (mounted && _busy) setState(() => _busyLabel = 'Connecting…');
+    });
+    final r = await p.pairAndConnect(ip, port, code, connectPort: connectPort.isEmpty ? null : connectPort);
+    labelTimer.cancel();
+    if (!mounted) return;
+
+    setState(() {
+      _busy = false;
+      if (r.ok) {
+        _done = true;
+      } else {
+        _error = r.message;
+        if (fromQr) _newQr();
+      }
+    });
   }
+
+  void _submitCode() {
+    final ip = _ip.text.trim();
+    final port = _pairPort.text.trim();
+    final code = _code.text.trim();
+    final err = _validIp(ip) ?? _validPort(port, 'Pairing port') ?? (RegExp(r'^\d{6}$').hasMatch(code) ? null : 'The pairing code is 6 digits.');
+    if (err != null) return setState(() => _error = err);
+    _pair(ip, port, code);
+  }
+
+  Future<void> _submitDirect() async {
+    final ip = _ip.text.trim();
+    final port = _connectPort.text.trim();
+    final err = _validIp(ip) ?? _validPort(port, 'Port');
+    if (err != null) return setState(() => _error = err);
+    setState(() {
+      _busy = true;
+      _busyLabel = 'Connecting…';
+      _error = null;
+    });
+    final r = await context.read<DeviceProvider>().connectDirect(ip, port);
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _done = r.ok;
+      if (!r.ok) _error = r.message;
+    });
+  }
+
+  String? _validIp(String ip) {
+    final m = RegExp(r'^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$').firstMatch(ip);
+    if (m == null || [1, 2, 3, 4].any((i) => int.parse(m.group(i)!) > 255)) {
+      return 'Enter the IP address as shown on the phone, like 192.168.1.23.';
+    }
+    return null;
+  }
+
+  String? _validPort(String v, String what) {
+    final n = int.tryParse(v);
+    return (n == null || n < 1 || n > 65535) ? '$what must be a number between 1 and 65535.' : null;
+  }
+
+  void _setMode(_Mode m) => setState(() {
+        _mode = m;
+        _error = null;
+      });
+
+  // ── UI ────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
     return Dialog(
-      backgroundColor: AppColors.surface,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: SizedBox(
         width: 460,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _buildHeader(),
-            const Divider(height: 1),
-            _buildBody(),
-          ],
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 20, 24, 22),
+          child: _done ? _success() : _form(),
         ),
       ),
     );
   }
 
-  Widget _buildHeader() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 18, 20, 14),
-      child: Row(
-        children: [
-          Container(
-            width: 32,
-            height: 32,
-            decoration: BoxDecoration(
-              color: AppColors.accent.withOpacity(0.15),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: const Icon(Icons.wifi_tethering_rounded,
-                color: AppColors.accent, size: 18),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Add Device',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                Text(
-                  'Wireless Debugging pairing',
-                  style: Theme.of(context).textTheme.bodyMedium,
-                ),
-              ],
-            ),
-          ),
-          IconButton(
-            icon: const Icon(Icons.close_rounded,
-                color: AppColors.textSecondary, size: 18),
-            onPressed: () => Navigator.pop(context),
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(maxWidth: 30, maxHeight: 30),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildBody() {
-    return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 300),
-      child: switch (_step) {
-        0 => _buildGuideStep(),
-        1 => _buildPairingStep(),
-        2 => _buildConnectingStep(),
-        3 => _buildSuccessStep(),
-        4 => _buildQrStep(),
-        _ => const SizedBox.shrink(),
-      },
-    );
-  }
-
-  // ─── Step 0: Guide ─────────────────────────────────────────────────────
-  Widget _buildGuideStep() {
-    return Padding(
-      key: const ValueKey(0),
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _StepItem(
-            number: 1,
-            title: 'Enable Developer Options',
-            subtitle:
-                'Settings → About Phone → tap "Build number" 7 times',
-          ),
-          _StepItem(
-            number: 2,
-            title: 'Enable Wireless Debugging',
-            subtitle: 'Settings → Developer Options → Wireless Debugging → ON',
-          ),
-          _StepItem(
-            number: 3,
-            title: 'Open Pair with pairing code',
-            subtitle:
-                'Inside Wireless Debugging → "Pair device with pairing code"',
-          ),
-          _StepItem(
-            number: 4,
-            title: 'Note the IP, Port, and Code',
-            subtitle:
-                'You will see IP address, port, and a 6-digit code',
-          ),
-          const SizedBox(height: 20),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Cancel',
-                    style: TextStyle(color: AppColors.textSecondary)),
-              ),
-              const Spacer(),
-              ElevatedButton.icon(
-                onPressed: () {
-                  setState(() => _step = 4);
-                  _startQrScan();
-                },
-                icon: const Icon(Icons.qr_code, size: 16),
-                label: const Text('QR Code'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.surfaceAlt,
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8)),
-                ),
-              ),
-              const SizedBox(width: 8),
-              ElevatedButton(
-                onPressed: () {
-                  setState(() => _step = 1);
-                  _startMdnsScan();
-                },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.accent,
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8)),
-                ),
-                child: const Text('Pair Manually →'),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ─── Step 1: Pairing inputs ────────────────────────────────────────────
-  Widget _buildPairingStep() {
-    return Padding(
-      key: const ValueKey(1),
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Note
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: AppColors.accent.withOpacity(0.08),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: AppColors.accent.withOpacity(0.3)),
-            ),
-            child: const Row(
-              children: [
-                Icon(Icons.info_outline_rounded,
-                    color: AppColors.accent, size: 16),
-                SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'From "Pair device with pairing code" screen on your phone:',
-                    style:
-                        TextStyle(color: AppColors.textSecondary, fontSize: 12),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-
-          // Auto Discovery
-          if (_discoveredDevices.isNotEmpty) ...[
-            const Text(
-              'Discovered Devices on Wi-Fi',
-              style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 6),
-            SizedBox(
-              height: 40,
-              child: ListView.builder(
-                scrollDirection: Axis.horizontal,
-                itemCount: _discoveredDevices.length,
-                itemBuilder: (context, index) {
-                  final d = _discoveredDevices[index];
-                  final isPairing = d.type.contains('pairing');
-                  final icon = isPairing ? Icons.phonelink_setup : Icons.smartphone;
-                  
-                  // Hide ugly ADB mDNS hash names
-                  String displayName = d.name;
-                  if (displayName.startsWith('adb-')) {
-                    displayName = isPairing ? 'Ready to Pair (${d.ip})' : 'Paired Device (${d.ip})';
-                  }
-
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 8.0),
-                    child: ActionChip(
-                      avatar: Icon(icon, size: 16, color: Colors.blueAccent),
-                      label: Text(displayName, style: const TextStyle(fontSize: 12)),
-                      backgroundColor: Colors.blueAccent.withOpacity(0.1),
-                      side: BorderSide(color: Colors.blueAccent.withOpacity(0.4)),
-                      onPressed: () {
-                        setState(() {
-                          _ipController.text = d.ip;
-                          if (isPairing) {
-                            _pairPortController.text = d.port;
-                          } else {
-                            _connectPortController.text = d.port;
-                          }
-                        });
-                      },
-                    ),
-                  );
-                },
-              ),
-            ),
-            const SizedBox(height: 16),
-          ],
-
-          Row(
-            children: [
-              Expanded(
-                flex: 3,
-                child: _buildField('IP Address', _ipController,
-                    hint: '192.168.1.x'),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                flex: 2,
-                child: _buildField('Pair Port', _pairPortController,
-                    hint: '37xxx', keyboardType: TextInputType.number),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          _buildField(
-            'Pairing Code (6 digits)',
-            _pairCodeController,
-            hint: '123456',
-            keyboardType: TextInputType.number,
-            maxLength: 6,
-          ),
-          const SizedBox(height: 10),
-          _buildField(
-            'Debug Port (after pairing)',
-            _connectPortController,
-            hint: '5555',
-            keyboardType: TextInputType.number,
-            sublabel:
-                'Found in Wireless Debugging main screen (e.g. port 5555)',
-          ),
-
-          if (_pairError != null) ...[
-            const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: AppColors.error.withOpacity(0.1),
-                borderRadius: BorderRadius.circular(8),
-                border:
-                    Border.all(color: AppColors.error.withOpacity(0.4)),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.error_outline_rounded,
-                      color: AppColors.error, size: 14),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(_pairError!,
-                        style: const TextStyle(
-                            color: AppColors.error, fontSize: 12)),
-                  ),
-                ],
-              ),
-            ),
-          ],
-
-          const SizedBox(height: 20),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              TextButton(
-                onPressed: () => setState(() => _step = 0),
-                child: const Text('← Back',
-                    style: TextStyle(color: AppColors.textSecondary)),
-              ),
-              const SizedBox(width: 8),
-              ElevatedButton(
-                onPressed: _isPairing ? null : _doPair,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.accent,
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8)),
-                ),
-                child: _isPairing
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(
-                            strokeWidth: 2, color: Colors.white))
-                    : const Text('Pair & Connect'),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ─── Step 4: QR Code ───────────────────────────────────────────────────
-  Widget _buildQrStep() {
-    if (_qrServiceName == null || _qrPassword == null) {
-      return const SizedBox.shrink();
-    }
-    
-    final payload = 'WIFI:T:ADB;S:$_qrServiceName;P:$_qrPassword;;';
-
-    return Padding(
-      key: const ValueKey(4),
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        children: [
-          const Text(
-            'Scan to Connect',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white),
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'Open "Pair device with QR code" on your phone and scan this code.',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
-          ),
-          const SizedBox(height: 24),
-          
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: QrImageView(
-              data: payload,
-              version: QrVersions.auto,
-              size: 200.0,
-            ),
-          ),
-          
-          const SizedBox(height: 24),
-          
-          if (_isPairing) ...[
-            const CircularProgressIndicator(color: AppColors.accent),
-            const SizedBox(height: 10),
-            const Text('Pairing automatically...', style: TextStyle(color: AppColors.textSecondary)),
-          ] else ...[
-            const Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.accent),
-                ),
-                SizedBox(width: 10),
-                Text('Waiting for scan...', style: TextStyle(color: AppColors.accent)),
-              ],
-            ),
-          ],
-          
-          const SizedBox(height: 20),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              TextButton(
-                onPressed: () {
-                  _qrTimer?.cancel();
-                  setState(() => _step = 0);
-                },
-                child: const Text('← Back', style: TextStyle(color: AppColors.textSecondary)),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ─── Step 2: Connecting ────────────────────────────────────────────────
-  Widget _buildConnectingStep() {
-    return Padding(
-      key: const ValueKey(2),
-      padding: const EdgeInsets.all(40),
-      child: Column(
-        children: [
-          const CircularProgressIndicator(color: AppColors.accent),
-          const SizedBox(height: 20),
-          Text(
-            'Connecting to device...',
-            style: Theme.of(context).textTheme.bodyLarge,
-          ),
-          const SizedBox(height: 6),
-          Text(
-            '${_ipController.text}:${_connectPortController.text}',
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ─── Step 3: Success ───────────────────────────────────────────────────
-  Widget _buildSuccessStep() {
-    return Padding(
-      key: const ValueKey(3),
-      padding: const EdgeInsets.all(30),
-      child: Column(
-        children: [
-          Container(
-            width: 64,
-            height: 64,
-            decoration: BoxDecoration(
-              color: AppColors.connected.withOpacity(0.15),
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(Icons.check_circle_rounded,
-                color: AppColors.connected, size: 40),
-          ).animate().scale(
-              begin: const Offset(0.5, 0.5),
-              end: const Offset(1, 1),
-              duration: 400.ms,
-              curve: Curves.elasticOut),
-          const SizedBox(height: 16),
-          Text(
-            'Connected!',
-            style: Theme.of(context)
-                .textTheme
-                .headlineMedium
-                ?.copyWith(color: AppColors.connected),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            '${_ipController.text}:${_connectPortController.text}',
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-          const SizedBox(height: 24),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(context),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.connected,
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8)),
-              padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 12),
-            ),
-            child: const Text('Done'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ─── Helpers ───────────────────────────────────────────────────────────
-  Widget _buildField(
-    String label,
-    TextEditingController controller, {
-    String? hint,
-    TextInputType? keyboardType,
-    int? maxLength,
-    String? sublabel,
-  }) {
+  Widget _form() {
     return Column(
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          label,
-          style: const TextStyle(
-              color: AppColors.textSecondary, fontSize: 11, fontWeight: FontWeight.w600),
+        Row(
+          children: [
+            Expanded(child: Text('Add a phone', style: Theme.of(context).textTheme.headlineSmall)),
+            IconTap(icon: Icons.close_rounded, tooltip: 'Close', onTap: () => Navigator.pop(context)),
+          ],
         ),
-        const SizedBox(height: 5),
-        Container(
-          decoration: BoxDecoration(
-            color: AppColors.surfaceAlt,
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: AppColors.border.withOpacity(0.5)),
-          ),
-          child: TextField(
-            controller: controller,
-            keyboardType: keyboardType,
-            maxLength: maxLength,
-            style: const TextStyle(
-                color: AppColors.textPrimary, fontSize: 13),
-            decoration: InputDecoration(
-              hintText: hint,
-              hintStyle: const TextStyle(
-                  color: AppColors.textTertiary, fontSize: 12),
-              border: InputBorder.none,
-              counterText: '',
-              contentPadding:
-                  const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            ),
-          ),
+        const SizedBox(height: 14),
+        _Segments(
+          value: _mode,
+          onChanged: _busy ? null : _setMode,
+          items: const {_Mode.qr: 'QR code', _Mode.code: 'Pairing code', _Mode.direct: 'IP & port'},
         ),
-        if (sublabel != null) ...[
-          const SizedBox(height: 3),
-          Text(
-            sublabel,
-            style: const TextStyle(
-                color: AppColors.textTertiary, fontSize: 10),
-          ),
+        const SizedBox(height: 18),
+        switch (_mode) {
+          _Mode.qr => _qr(),
+          _Mode.code => _codeForm(),
+          _Mode.direct => _directForm(),
+        },
+        if (_error != null) ...[
+          const SizedBox(height: 14),
+          InlineNote(_error!),
         ],
       ],
     );
   }
 
-  Future<void> _doPair() async {
-    final ip = _ipController.text.trim();
-    final pairPort = _pairPortController.text.trim();
-    final code = _pairCodeController.text.trim();
-    final connectPort = _connectPortController.text.trim();
+  Widget _qr() {
+    return Column(
+      children: [
+        const _Steps([
+          'On the phone: Settings → Developer options → Wireless debugging → On.',
+          'Tap “Pair device with QR code” and scan this code.',
+        ]),
+        const SizedBox(height: 16),
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+          child: QrImageView(
+            data: 'WIFI:T:ADB;S:$_qrName;P:$_qrSecret;;',
+            size: 184,
+            padding: EdgeInsets.zero,
+            eyeStyle: const QrEyeStyle(eyeShape: QrEyeShape.square, color: Color(0xFF111111)),
+            dataModuleStyle: const QrDataModuleStyle(dataModuleShape: QrDataModuleShape.square, color: Color(0xFF111111)),
+          ),
+        ),
+        const SizedBox(height: 14),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const SizedBox(width: 13, height: 13, child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.accent)),
+            const SizedBox(width: 9),
+            Text(_busy ? _busyLabel : 'Waiting for the phone to scan…',
+                style: const TextStyle(fontSize: 12.5, color: AppColors.textMuted)),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text(_seen, textAlign: TextAlign.center, style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted)),
+        const SizedBox(height: 6),
+        const Text(
+          'Nothing happens after 20 seconds? Your router may be blocking Wi-Fi devices from seeing each other '
+          '(guest network or “client isolation”). A USB cable always works, or use the phone’s hotspot.',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 11.5, color: AppColors.textFaint, height: 1.45),
+        ),
+      ],
+    );
+  }
 
-    // 1. Empty checks
-    if (ip.isEmpty || pairPort.isEmpty || code.isEmpty) {
-      setState(() => _pairError = 'IP, Pair Port, and Code are required.');
-      return;
-    }
+  Widget _codeForm() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const _Steps(['On the phone, tap “Pair device with pairing code”. Keep that screen open.']),
+        if (_found.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          const SectionLabel('Found on your network'),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final d in _found)
+                ActionChip(
+                  avatar: const Icon(Icons.smartphone_rounded, size: 15, color: AppColors.accent),
+                  label: Text(d.ip),
+                  backgroundColor: AppColors.raised,
+                  side: const BorderSide(color: AppColors.line),
+                  onPressed: () => setState(() {
+                    _ip.text = d.ip;
+                    _pairPort.text = d.port;
+                  }),
+                ),
+            ],
+          ),
+        ],
+        const SizedBox(height: 16),
+        Row(
+          children: [
+            Expanded(flex: 3, child: _field('IP address', _ip, '192.168.1.23')),
+            const SizedBox(width: 10),
+            Expanded(flex: 2, child: _field('Pairing port', _pairPort, '37215', digits: true)),
+          ],
+        ),
+        const SizedBox(height: 12),
+        _field('Pairing code', _code, '6 digits', digits: true, max: 6),
+        const SizedBox(height: 20),
+        _actions('Pair and connect', _submitCode),
+      ],
+    );
+  }
 
-    // 2. IP Validation
-    final ipRegex = RegExp(r'^(\d{1,3}\.){3}\d{1,3}$');
-    if (!ipRegex.hasMatch(ip)) {
-      setState(() => _pairError = 'Invalid IP Address format (e.g. 192.168.1.x)');
-      return;
-    }
+  Widget _directForm() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const _Steps([
+          'For a phone you already paired before.',
+          'Open Wireless debugging and use the “IP address & Port” shown at the top.',
+        ]),
+        const SizedBox(height: 16),
+        Row(
+          children: [
+            Expanded(flex: 3, child: _field('IP address', _ip, '192.168.1.23')),
+            const SizedBox(width: 10),
+            Expanded(flex: 2, child: _field('Port', _connectPort, '41235', digits: true)),
+          ],
+        ),
+        const SizedBox(height: 20),
+        _actions('Connect', _submitDirect),
+      ],
+    );
+  }
 
-    // 3. Port Validations
-    final pPort = int.tryParse(pairPort);
-    if (pPort == null || pPort <= 0 || pPort > 65535) {
-      setState(() => _pairError = 'Pair Port must be a valid number (1-65535)');
-      return;
-    }
+  Widget _actions(String label, VoidCallback onTap) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.end,
+      children: [
+        TextButton(onPressed: _busy ? null : () => Navigator.pop(context), child: const Text('Cancel')),
+        const SizedBox(width: 8),
+        FilledButton(
+          onPressed: _busy ? null : onTap,
+          child: _busy
+              ? Row(mainAxisSize: MainAxisSize.min, children: [
+                  const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.onAccent)),
+                  const SizedBox(width: 9),
+                  Text(_busyLabel),
+                ])
+              : Text(label),
+        ),
+      ],
+    );
+  }
 
-    if (connectPort.isNotEmpty) {
-      final cPort = int.tryParse(connectPort);
-      if (cPort == null || cPort <= 0 || cPort > 65535) {
-        setState(() => _pairError = 'Debug Port must be a valid number (1-65535)');
-        return;
-      }
-    }
+  Widget _field(String label, TextEditingController c, String hint, {bool digits = false, int? max}) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SectionLabel(label),
+        TextField(
+          controller: c,
+          style: const TextStyle(fontSize: 13),
+          keyboardType: digits ? TextInputType.number : TextInputType.text,
+          inputFormatters: [
+            if (digits) FilteringTextInputFormatter.digitsOnly else FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+            if (max != null) LengthLimitingTextInputFormatter(max),
+          ],
+          decoration: InputDecoration(hintText: hint),
+          onSubmitted: (_) => _mode == _Mode.code ? _submitCode() : _submitDirect(),
+        ),
+      ],
+    );
+  }
 
-    // 4. Code Validation
-    if (code.length != 6 || int.tryParse(code) == null) {
-      setState(() => _pairError = 'Pairing code must be exactly 6 digits.');
-      return;
-    }
-
-    setState(() {
-      _isPairing = true;
-      _pairError = null;
-    });
-
-    final provider = context.read<DeviceProvider>();
-    
-    // Attempt Pairing
-    final pairResult = await provider.pairDevice(ip, pairPort, code);
-
-    if (!mounted) return;
-
-    if (pairResult.$1 == PairResult.success) {
-      setState(() {
-        _isPairing = false;
-        _step = 2;
-      });
-
-      // Attempt Connection
-      // 1. Wait a moment because ADB often auto-connects via mDNS after pairing
-      await Future.delayed(const Duration(seconds: 2));
-      
-      // 2. Check if it's already connected automatically
-      final currentDevices = await provider.adbService.listDeviceIds();
-      final mdns = await provider.adbService.discoverMdnsDevices();
-      
-      bool isAutoConnected = false;
-      for (final deviceId in currentDevices) {
-        // Direct IP match
-        if (deviceId.contains(ip)) {
-           isAutoConnected = true;
-           break;
-        }
-        // mDNS name match
-        for (var d in mdns) {
-           if (d.ip == ip && deviceId.contains(d.name)) {
-             isAutoConnected = true;
-             break;
-           }
-        }
-        if (isAutoConnected) break;
-      }
-
-      if (isAutoConnected) {
-         if (mounted) setState(() => _step = 3);
-         return;
-      }
-      
-      // 3. If not auto-connected, try to find the actual connect port via mDNS
-      String? actualConnectPort;
-      for (var d in mdns) {
-        if (d.ip == ip && d.type.contains('connect')) {
-          actualConnectPort = d.port;
-          break;
-        }
-      }
-
-      // 4. Fallback to user input or default 5555
-      final cPort = actualConnectPort ?? (connectPort.isNotEmpty && connectPort != '5555' ? connectPort : '5555');
-      final connectResult = await provider.connectDevice(ip, cPort);
-      
-      if (!mounted) return;
-
-      if (connectResult == ConnectResult.success) {
-        setState(() => _step = 3);
-      } else {
-        setState(() {
-          _step = 1;
-          _pairError =
-              'Paired successfully! But connection failed. Could not find device connect port.';
-        });
-      }
-    } else {
-      setState(() {
-        _isPairing = false;
-        _pairError = pairResult.$1 == PairResult.timeout
-            ? 'Timeout. Check IP and port, then try again.\nLog: ${pairResult.$2}'
-            : 'Pairing failed. Check the 6-digit code.\nLog: ${pairResult.$2}';
-      });
-    }
+  Widget _success() {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const SizedBox(height: 10),
+        Container(
+          width: 52,
+          height: 52,
+          decoration: const BoxDecoration(color: AppColors.accentSoft, shape: BoxShape.circle),
+          child: const Icon(Icons.check_rounded, color: AppColors.accent, size: 28),
+        ),
+        const SizedBox(height: 16),
+        Text('Phone connected', style: Theme.of(context).textTheme.headlineSmall),
+        const SizedBox(height: 6),
+        const Text('You can unplug the cable. It stays connected over Wi-Fi.',
+            textAlign: TextAlign.center, style: TextStyle(color: AppColors.textMuted)),
+        const SizedBox(height: 22),
+        FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Done')),
+      ],
+    );
   }
 }
 
-class _StepItem extends StatelessWidget {
-  final int number;
-  final String title;
-  final String subtitle;
-
-  const _StepItem({
-    required this.number,
-    required this.title,
-    required this.subtitle,
-  });
+class _Steps extends StatelessWidget {
+  final List<String> steps;
+  const _Steps(this.steps);
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 24,
-            height: 24,
-            decoration: BoxDecoration(
-              color: AppColors.accent.withOpacity(0.15),
-              shape: BoxShape.circle,
-              border: Border.all(color: AppColors.accent.withOpacity(0.4)),
-            ),
-            child: Center(
-              child: Text(
-                '$number',
-                style: const TextStyle(
-                    color: AppColors.accent,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700),
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final s in steps)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                      color: AppColors.textPrimary,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600),
+                const Padding(
+                  padding: EdgeInsets.only(top: 6, right: 10),
+                  child: CircleAvatar(radius: 2, backgroundColor: AppColors.textFaint),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  style: const TextStyle(
-                      color: AppColors.textSecondary, fontSize: 12),
-                ),
+                Expanded(child: Text(s, style: const TextStyle(fontSize: 12.5, color: AppColors.textMuted, height: 1.45))),
               ],
             ),
           ),
+      ],
+    );
+  }
+}
+
+class _Segments extends StatelessWidget {
+  final _Mode value;
+  final ValueChanged<_Mode>? onChanged;
+  final Map<_Mode, String> items;
+  const _Segments({required this.value, required this.onChanged, required this.items});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(color: AppColors.bg, borderRadius: BorderRadius.circular(9), border: Border.all(color: AppColors.line)),
+      child: Row(
+        children: [
+          for (final e in items.entries)
+            Expanded(
+              child: GestureDetector(
+                onTap: onChanged == null ? null : () => onChanged!(e.key),
+                child: MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 120),
+                    padding: const EdgeInsets.symmetric(vertical: 7),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: e.key == value ? AppColors.raised : Colors.transparent,
+                      borderRadius: BorderRadius.circular(7),
+                    ),
+                    child: Text(
+                      e.value,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w500,
+                        color: e.key == value ? AppColors.text : AppColors.textMuted,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     );

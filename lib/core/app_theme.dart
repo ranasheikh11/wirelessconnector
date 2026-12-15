@@ -1,83 +1,138 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
-/// App-wide color tokens
+/// Colour tokens. One accent, warm-neutral greys, no gradients.
 class AppColors {
-  // Backgrounds
-  static const bg = Color(0xFF1C1C1E);
-  static const surface = Color(0xFF2C2C2E);
-  static const surfaceAlt = Color(0xFF3A3A3C);
-  static const border = Color(0xFF48484A);
+  static const bg = Color(0xFF141517);
+  static const panel = Color(0xFF1A1B1E);
+  static const raised = Color(0xFF232428);
+  static const hover = Color(0xFF2A2B30);
+  static const line = Color(0xFF303237);
 
-  // Accent
-  static const accent = Color(0xFF0A84FF);
-  static const accentGlow = Color(0x330A84FF);
-  static const accentHover = Color(0xFF409CFF);
+  static const accent = Color(0xFF4ADE9B);
+  static const onAccent = Color(0xFF06231A);
+  static const accentSoft = Color(0x264ADE9B);
 
-  // Status
-  static const connected = Color(0xFF30D158);
-  static const disconnected = Color(0xFF636366);
-  static const warning = Color(0xFFFFD60A);
-  static const error = Color(0xFFFF453A);
+  static const danger = Color(0xFFF4685F);
+  static const warn = Color(0xFFF2B84B);
 
-  // Text
-  static const textPrimary = Color(0xFFFFFFFF);
-  static const textSecondary = Color(0xFF8E8E93);
-  static const textTertiary = Color(0xFF48484A);
+  static const text = Color(0xFFEDEDEF);
+  static const textMuted = Color(0xFF9C9EA6);
+  static const textFaint = Color(0xFF686A72);
 
-  // Sidebar
-  static const sidebarBg = Color(0xFF161618);
-  static const sidebarSelected = Color(0xFF2C2C2E);
-
-  // Phone frame
-  static const phoneBorder = Color(0xFF3A3A3C);
+  // Kept for older call sites.
+  static const surface = panel;
+  static const surfaceAlt = raised;
+  static const border = line;
+  static const error = danger;
+  static const connected = accent;
+  static const textPrimary = text;
+  static const textSecondary = textMuted;
+  static const textTertiary = textFaint;
+  static const sidebarBg = panel;
 }
 
-/// Main app theme
 class AppTheme {
+  /// System UI fonts: SF Pro on macOS, Segoe UI on Windows, Roboto/Ubuntu on
+  /// Linux. Nothing is downloaded at runtime.
+  static const fontFallback = ['SF Pro Text', 'Segoe UI', 'Roboto', 'Ubuntu', 'Helvetica Neue', 'Arial'];
+
   static ThemeData get dark {
+    const scheme = ColorScheme.dark(
+      primary: AppColors.accent,
+      onPrimary: AppColors.onAccent,
+      surface: AppColors.panel,
+      onSurface: AppColors.text,
+      error: AppColors.danger,
+    );
+    TextStyle t(double size, FontWeight w, Color c) =>
+        TextStyle(fontSize: size, fontWeight: w, color: c, height: 1.35, fontFamilyFallback: fontFallback);
+
     return ThemeData(
       useMaterial3: true,
       brightness: Brightness.dark,
+      colorScheme: scheme,
       scaffoldBackgroundColor: AppColors.bg,
-      colorScheme: const ColorScheme.dark(
-        surface: AppColors.surface,
-        primary: AppColors.accent,
-        error: AppColors.error,
+      canvasColor: AppColors.panel,
+      splashFactory: NoSplash.splashFactory,
+      highlightColor: Colors.transparent,
+      hoverColor: AppColors.hover,
+      fontFamilyFallback: fontFallback,
+      textTheme: TextTheme(
+        headlineSmall: t(20, FontWeight.w600, AppColors.text),
+        titleMedium: t(14, FontWeight.w600, AppColors.text),
+        titleSmall: t(13, FontWeight.w600, AppColors.text),
+        bodyLarge: t(14, FontWeight.w400, AppColors.text),
+        bodyMedium: t(13, FontWeight.w400, AppColors.textMuted),
+        bodySmall: t(12, FontWeight.w400, AppColors.textMuted),
+        labelLarge: t(13, FontWeight.w500, AppColors.text),
       ),
-      textTheme: GoogleFonts.interTextTheme(
-        ThemeData.dark().textTheme,
-      ).copyWith(
-        bodyLarge: GoogleFonts.inter(
-          color: AppColors.textPrimary,
-          fontSize: 14,
-        ),
-        bodyMedium: GoogleFonts.inter(
-          color: AppColors.textSecondary,
-          fontSize: 12,
-        ),
-        titleMedium: GoogleFonts.inter(
-          color: AppColors.textPrimary,
-          fontSize: 13,
-          fontWeight: FontWeight.w600,
-        ),
-        titleSmall: GoogleFonts.inter(
-          color: AppColors.textSecondary,
-          fontSize: 11,
-          fontWeight: FontWeight.w500,
-        ),
-        headlineMedium: GoogleFonts.inter(
-          color: AppColors.textPrimary,
-          fontSize: 20,
-          fontWeight: FontWeight.w700,
+      dividerTheme: const DividerThemeData(color: AppColors.line, thickness: 1, space: 1),
+      dialogTheme: DialogThemeData(
+        backgroundColor: AppColors.panel,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: const BorderSide(color: AppColors.line),
         ),
       ),
-      dividerTheme: const DividerThemeData(
-        color: AppColors.border,
-        thickness: 0.5,
+      tooltipTheme: TooltipThemeData(
+        decoration: BoxDecoration(
+          color: AppColors.raised,
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(color: AppColors.line),
+        ),
+        textStyle: t(12, FontWeight.w400, AppColors.text),
+        waitDuration: const Duration(milliseconds: 500),
       ),
       scrollbarTheme: ScrollbarThemeData(
-        thumbColor: WidgetStateProperty.all(AppColors.border),
+        thumbColor: WidgetStateProperty.all(AppColors.line),
+        radius: const Radius.circular(4),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: AppColors.raised,
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+        hintStyle: t(13, FontWeight.w400, AppColors.textFaint),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(8),
+          borderSide: const BorderSide(color: AppColors.line),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(8),
+          borderSide: const BorderSide(color: AppColors.line),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(8),
+          borderSide: const BorderSide(color: AppColors.accent, width: 1.2),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: AppColors.accent,
+          foregroundColor: AppColors.onAccent,
+          minimumSize: const Size(0, 38),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          textStyle: t(13, FontWeight.w600, AppColors.onAccent),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: AppColors.text,
+          minimumSize: const Size(0, 38),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          side: const BorderSide(color: AppColors.line),
+          textStyle: t(13, FontWeight.w500, AppColors.text),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: AppColors.textMuted,
+          textStyle: t(13, FontWeight.w500, AppColors.textMuted),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        ),
       ),
     );
   }

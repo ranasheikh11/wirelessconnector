@@ -1,442 +1,363 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>WirelessConnect – Control Your Android, Wirelessly</title>
-  <meta name="description" content="WirelessConnect lets you mirror, control, and manage your Android device wirelessly from your Mac, Windows, or Linux PC. No USB needed." />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet" />
-  <style>
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-    :root {
-      --sky-dark: #0a2a6e;
-      --accent: #00c6ff;
-      --accent2: #0072ff;
-      --white: #ffffff;
-      --text-muted: rgba(255,255,255,0.70);
-    }
-    html { scroll-behavior: smooth; }
-    body { font-family: 'Inter', sans-serif; background: var(--sky-dark); color: var(--white); overflow-x: hidden; }
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WirelessConnect: your Android phone on your desktop</title>
+<meta name="description" content="Mirror, control and screenshot your Android phone from a Mac, Windows or Linux computer over Wi-Fi or USB. No account, no tracking, everything stays on your network.">
+<meta property="og:title" content="WirelessConnect: your Android phone on your desktop">
+<meta property="og:description" content="Mirror, control and move files on your Android phone from your computer. Over Wi-Fi or USB.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#F3F1EC">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234ADE9B'/%3E%3Crect x='11' y='7' width='10' height='18' rx='2.5' fill='none' stroke='%2306231A' stroke-width='2.2'/%3E%3C/svg%3E">
+<style>
+:root{
+  --paper:#F3F1EC; --paper-2:#EAE7DF; --ink:#17181B; --muted:#62646B; --faint:#8D8F96;
+  --line:#DAD6CC; --green:#137A55; --mint:#4ADE9B; --night:#141517;
+  --radius:14px; --wrap:1120px;
+  --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box;margin:0}
+html{scroll-behavior:smooth;scroll-padding-top:72px}
+body{font-family:var(--font);color:var(--ink);background:var(--paper);line-height:1.6;-webkit-font-smoothing:antialiased}
+a{color:inherit}
+.wrap{max-width:var(--wrap);margin:0 auto;padding:0 28px}
+:focus-visible{outline:2px solid var(--green);outline-offset:3px;border-radius:4px}
 
-    /* NAVBAR */
-    nav {
-      position: fixed; top: 0; left: 0; right: 0; z-index: 100;
-      display: flex; align-items: center; justify-content: space-between;
-      padding: 18px 60px;
-      background: rgba(10,42,110,0.65);
-      backdrop-filter: blur(18px);
-      border-bottom: 1px solid rgba(255,255,255,0.08);
-    }
-    .nav-logo { display: flex; align-items: center; gap: 10px; text-decoration: none; }
-    .nav-logo svg { width: 32px; height: 32px; }
-    .nav-logo span { font-size: 18px; font-weight: 700; color: #fff; }
-    .nav-links { display: flex; gap: 32px; list-style: none; }
-    .nav-links a { color: var(--text-muted); text-decoration: none; font-size: 14px; font-weight: 500; transition: color .2s; }
-    .nav-links a:hover { color: #fff; }
-    .nav-cta { background: linear-gradient(135deg,var(--accent),var(--accent2)); color:#fff; padding:10px 24px; border-radius:100px; font-size:14px; font-weight:600; text-decoration:none; transition:opacity .2s,transform .2s; }
-    .nav-cta:hover { opacity:.88; transform:translateY(-1px); }
+/* nav */
+header{position:sticky;top:0;z-index:20;background:rgba(243,241,236,.9);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.nav{display:flex;align-items:center;height:60px;gap:32px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:650;text-decoration:none;letter-spacing:-.01em}
+.brand i{width:24px;height:24px;border-radius:7px;background:var(--mint);display:grid;place-items:center}
+.brand i::after{content:"";width:8px;height:13px;border:2px solid #06231A;border-radius:3px}
+nav ul{display:flex;gap:26px;list-style:none;padding:0;margin-left:auto;font-size:14px}
+nav ul a{text-decoration:none;color:var(--muted)}nav ul a:hover{color:var(--ink)}
+.btn{display:inline-flex;align-items:center;gap:9px;padding:12px 20px;border-radius:10px;font-weight:600;font-size:15px;text-decoration:none;border:1px solid transparent;cursor:pointer;transition:transform .15s,background .15s}
+.btn-dark{background:var(--ink);color:#fff}.btn-dark:hover{background:#000;transform:translateY(-1px)}
+.btn-line{border-color:#C9C4B8;color:var(--ink)}.btn-line:hover{background:var(--paper-2)}
+.btn-sm{padding:8px 14px;font-size:13.5px}
 
-    /* HERO */
-    .hero {
-      min-height: 100vh; position: relative;
-      display: flex; flex-direction: column; align-items: center; justify-content: center;
-      text-align: center; padding: 120px 24px 80px; overflow: hidden;
-    }
-    .hero-bg { position:absolute; inset:0; background-image:url('images/sky_bg.png'); background-size:cover; background-position:center; opacity:.35; }
-    .hero-gradient { position:absolute; inset:0; background:linear-gradient(180deg,rgba(10,42,110,.1) 0%,rgba(21,101,192,.4) 50%,rgba(10,42,110,.95) 100%); }
-    .hero-stars {
-      position:absolute; inset:0;
-      background-image: radial-gradient(circle, rgba(255,255,255,.9) 1px, transparent 1px), radial-gradient(circle, rgba(255,255,255,.6) 1px, transparent 1px);
-      background-size: 200px 200px, 150px 150px;
-      background-position: 0 0, 80px 80px;
-      animation: twinkle 8s ease-in-out infinite alternate; opacity:.25;
-    }
-    @keyframes twinkle { 0%{opacity:.12} 100%{opacity:.35} }
-    .hero-content { position:relative; z-index:2; max-width:780px; }
-    .hero-badge { display:inline-flex; align-items:center; gap:8px; background:rgba(255,255,255,.1); border:1px solid rgba(255,255,255,.2); padding:6px 16px; border-radius:100px; font-size:12px; font-weight:600; letter-spacing:.5px; color:var(--accent); margin-bottom:28px; text-transform:uppercase; }
-    .dot { width:6px; height:6px; background:var(--accent); border-radius:50%; display:inline-block; animation:pulse 2s infinite; }
-    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
-    h1 { font-size:clamp(40px,7vw,76px); font-weight:900; line-height:1.05; letter-spacing:-2px; background:linear-gradient(135deg,#fff 30%,var(--accent) 100%); -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text; margin-bottom:24px; }
-    .hero-sub { font-size:clamp(16px,2.5vw,20px); color:var(--text-muted); line-height:1.7; margin-bottom:48px; max-width:600px; margin-inline:auto; }
-    .hero-btns { display:flex; gap:16px; justify-content:center; flex-wrap:wrap; margin-bottom:40px; }
-    .btn-primary { background:linear-gradient(135deg,var(--accent),var(--accent2)); color:#fff; padding:16px 36px; border-radius:100px; font-size:16px; font-weight:700; text-decoration:none; transition:transform .2s,box-shadow .2s; box-shadow:0 8px 32px rgba(0,198,255,.35); }
-    .btn-primary:hover { transform:translateY(-3px); box-shadow:0 14px 40px rgba(0,198,255,.5); }
-    .btn-secondary { background:rgba(255,255,255,.08); color:#fff; padding:16px 36px; border-radius:100px; font-size:16px; font-weight:600; text-decoration:none; border:1px solid rgba(255,255,255,.2); transition:background .2s,transform .2s; }
-    .btn-secondary:hover { background:rgba(255,255,255,.15); transform:translateY(-2px); }
-    .hero-screenshot { position:relative; z-index:2; width:min(900px,92vw); margin:0 auto; border-radius:18px; overflow:hidden; box-shadow:0 40px 120px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.08); animation:float 6s ease-in-out infinite; }
-    @keyframes float { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-12px)} }
-    .hero-screenshot img { width:100%; display:block; }
+/* hero */
+.hero{padding:72px 0 88px}
+.hero-grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:56px;align-items:center}
+h1{font-size:clamp(38px,5.2vw,60px);line-height:1.04;letter-spacing:-.035em;font-weight:700}
+h1 em{font-style:normal;color:var(--green)}
+.lead{font-size:18px;color:var(--muted);margin:22px 0 32px;max-width:30em}
+.cta{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.fine{margin-top:16px;font-size:13px;color:var(--faint)}
+.fine a{color:var(--muted)}
 
-    /* STATS */
-    .stats-bar { background:rgba(255,255,255,.05); border-top:1px solid rgba(255,255,255,.08); border-bottom:1px solid rgba(255,255,255,.08); padding:36px 60px; display:flex; justify-content:center; gap:64px; flex-wrap:wrap; }
-    .stat { text-align:center; }
-    .stat-number { font-size:36px; font-weight:800; background:linear-gradient(135deg,#fff,var(--accent)); -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text; }
-    .stat-label { font-size:13px; color:var(--text-muted); font-weight:500; margin-top:4px; }
+/* app mock (drawn in CSS, scales with its container) */
+.mock{container-type:inline-size;border-radius:14px;background:var(--night);color:#EDEDEF;border:1px solid #2a2b30;box-shadow:0 30px 60px -24px rgba(20,21,23,.45),0 2px 0 rgba(255,255,255,.04) inset;overflow:hidden;aspect-ratio:1.46;font-size:1.55cqw;line-height:1.35;user-select:none}
+.m-bar{height:6.2cqw;display:flex;align-items:center;gap:1cqw;padding:0 2cqw;background:#1A1B1E;border-bottom:1px solid #303237}
+.m-dot{width:1.5cqw;height:1.5cqw;border-radius:50%}
+.m-title{margin-left:2.2cqw;font-weight:600;color:#9C9EA6;font-size:1.7cqw;display:flex;align-items:center;gap:1.2cqw}
+.m-title i{width:2.6cqw;height:2.6cqw;border-radius:.8cqw;background:#4ADE9B}
+.m-chip{margin-left:auto;background:rgba(74,222,155,.15);color:#4ADE9B;border-radius:9cqw;padding:.5cqw 1.6cqw;font-weight:600;font-size:1.5cqw}
+.m-body{display:grid;grid-template-columns:24% 1fr 29%;height:calc(100% - 6.2cqw)}
+.m-side{background:#1A1B1E;border-right:1px solid #303237;padding:2cqw 1.4cqw}
+.m-side b{display:block;font-size:1.8cqw;margin:0 .6cqw 1.4cqw}
+.m-row{display:flex;gap:1.2cqw;align-items:center;padding:1.2cqw .9cqw;border-radius:1.2cqw;margin-bottom:.4cqw;color:#9C9EA6}
+.m-row.on{background:#232428;color:#EDEDEF}
+.m-row s{width:1.1cqw;height:1.1cqw;border-radius:50%;background:#4ADE9B;text-decoration:none;flex:none;margin:0 .5cqw}.m-row:not(.on) s{background:#686A72}
+.m-row span{display:block;font-weight:600;font-size:1.7cqw;color:#EDEDEF}.m-row small{font-size:1.4cqw;color:#9C9EA6}
+.m-stage{display:grid;place-items:center;background:#141517}
+.phone{width:19cqw;aspect-ratio:9/19.3;border:.8cqw solid #0A0A0B;outline:.2cqw solid #303237;border-radius:3.6cqw;background:linear-gradient(165deg,#2b5d54,#1d2f4a 55%,#3a2a4f);overflow:hidden;position:relative}
+.phone::before{content:"9:41";position:absolute;top:1.4cqw;left:2cqw;font-size:1.3cqw;font-weight:600;color:#fff}
+.apps{position:absolute;inset:7cqw 2cqw auto;display:grid;grid-template-columns:repeat(4,1fr);gap:1.6cqw}
+.apps i{aspect-ratio:1;border-radius:1.2cqw;background:rgba(255,255,255,.85)}
+.apps i:nth-child(3n){background:rgba(255,255,255,.55)}.apps i:nth-child(5n){background:#4ADE9B}
+.m-panel{background:#1A1B1E;border-left:1px solid #303237;padding:2.2cqw}
+.m-panel h4{font-size:2.3cqw;font-weight:650;letter-spacing:-.01em}
+.m-panel p{color:#9C9EA6;font-size:1.5cqw;margin:.3cqw 0 1.4cqw}
+.m-chips{display:flex;gap:.8cqw;margin-bottom:2cqw}
+.m-chips span{border:1px solid #303237;background:#232428;border-radius:9cqw;padding:.5cqw 1.3cqw;font-size:1.4cqw}
+.m-go{background:#4ADE9B;color:#06231A;font-weight:650;text-align:center;border-radius:1.2cqw;padding:1.4cqw;font-size:1.7cqw;margin-bottom:1.2cqw}
+.m-tiles{display:grid;grid-template-columns:1fr 1fr;gap:1.2cqw;margin-bottom:2cqw}
+.m-tiles span{background:#232428;border:1px solid #303237;border-radius:1.2cqw;text-align:center;padding:1.8cqw 0;font-size:1.5cqw}
+.m-input{background:#232428;border:1px solid #303237;border-radius:1.2cqw;padding:1.3cqw 1.5cqw;color:#686A72;font-size:1.5cqw}
 
-    /* SECTIONS */
-    section { padding:100px 60px; }
-    .section-tag { font-size:12px; font-weight:700; letter-spacing:2px; text-transform:uppercase; color:var(--accent); margin-bottom:16px; }
-    .section-title { font-size:clamp(28px,4vw,46px); font-weight:800; letter-spacing:-1px; margin-bottom:16px; }
-    .section-sub { font-size:18px; color:var(--text-muted); line-height:1.7; max-width:560px; }
-    .container { max-width:1200px; margin:0 auto; }
+/* sections */
+section{padding:96px 0;border-top:1px solid var(--line)}
+.eyebrow{font-size:13px;font-weight:600;color:var(--green);letter-spacing:.02em;margin-bottom:12px}
+h2{font-size:clamp(28px,3.6vw,40px);letter-spacing:-.03em;line-height:1.12;font-weight:700;max-width:18em}
+.sec-lead{color:var(--muted);font-size:17px;max-width:36em;margin-top:14px}
 
-    /* FEATURES */
-    #features { background:linear-gradient(180deg,var(--sky-dark) 0%,#0d3b87 100%); }
-    .features-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:24px; margin-top:64px; }
-    .feature-card { background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.1); border-radius:20px; padding:36px; transition:transform .3s,background .3s,box-shadow .3s; }
-    .feature-card:hover { transform:translateY(-6px); background:rgba(255,255,255,.09); box-shadow:0 20px 60px rgba(0,0,0,.3); }
-    .feature-icon { width:56px; height:56px; border-radius:16px; background:linear-gradient(135deg,rgba(0,198,255,.2),rgba(0,114,255,.2)); border:1px solid rgba(0,198,255,.3); display:flex; align-items:center; justify-content:center; font-size:26px; margin-bottom:20px; }
-    .feature-title { font-size:18px; font-weight:700; margin-bottom:10px; }
-    .feature-desc { font-size:14px; color:var(--text-muted); line-height:1.7; }
+.features{margin-top:56px;display:grid;grid-template-columns:repeat(2,1fr);column-gap:72px}
+.feat{display:grid;grid-template-columns:44px 1fr;gap:6px 16px;padding:28px 0;border-top:1px solid var(--line)}
+.feat:nth-child(-n+2){border-top:0}
+.feat .n{font-family:var(--mono);font-size:13px;color:var(--faint);padding-top:4px}
+.feat h3{font-size:19px;letter-spacing:-.01em}
+.feat p{color:var(--muted);grid-column:2}
 
-    /* HOW IT WORKS */
-    #how-it-works { background:linear-gradient(180deg,#0d3b87 0%,#1565c0 100%); }
-    .steps-grid { display:grid; grid-template-columns:1fr 1fr; gap:60px; align-items:center; margin-top:64px; }
-    .steps-list { display:flex; flex-direction:column; gap:32px; }
-    .step { display:flex; gap:20px; align-items:flex-start; }
-    .step-num { width:44px; height:44px; border-radius:50%; flex-shrink:0; background:linear-gradient(135deg,var(--accent),var(--accent2)); display:flex; align-items:center; justify-content:center; font-size:16px; font-weight:800; }
-    .step-title { font-size:17px; font-weight:700; margin-bottom:6px; }
-    .step-desc { font-size:14px; color:var(--text-muted); line-height:1.65; }
-    .steps-image { position:relative; }
-    .steps-image img { width:100%; border-radius:20px; box-shadow:0 30px 90px rgba(0,0,0,.5); border:1px solid rgba(255,255,255,.1); }
-    .img-glow { position:absolute; inset:-20px; background:radial-gradient(circle,rgba(0,198,255,.15) 0%,transparent 70%); pointer-events:none; }
+.steps{margin-top:52px;display:grid;grid-template-columns:repeat(3,1fr);gap:20px;counter-reset:s}
+.step{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:26px;counter-increment:s}
+.step::before{content:counter(s);display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--ink);color:#fff;font-weight:600;font-size:14px;margin-bottom:18px}
+.step h3{font-size:17px;margin-bottom:8px}
+.step p,.step li{color:var(--muted);font-size:15px}
+.step ul{padding-left:18px;margin-top:8px}
+.note{margin-top:22px;padding:18px 22px;border-radius:var(--radius);background:var(--paper-2);color:var(--muted);font-size:15px}
+.note b{color:var(--ink)}
 
-    /* SCREENSHOTS */
-    #screenshots { background:linear-gradient(180deg,#1565c0 0%,#0d3b87 100%); text-align:center; }
-    .screenshots-grid { display:grid; grid-template-columns:1fr 1fr; gap:24px; margin-top:64px; }
-    .ss-card { border-radius:16px; overflow:hidden; box-shadow:0 20px 60px rgba(0,0,0,.4); border:1px solid rgba(255,255,255,.1); transition:transform .3s; }
-    .ss-card:hover { transform:scale(1.02); }
-    .ss-card img { width:100%; display:block; }
-    .ss-label { padding:14px 20px; background:rgba(255,255,255,.06); font-size:13px; font-weight:600; color:var(--text-muted); text-align:left; }
+.tasks{margin-top:48px;display:grid;grid-template-columns:repeat(2,1fr);gap:0 64px}
+.task{padding:22px 0;border-top:1px solid var(--line)}
+.task h3{font-size:16.5px;margin-bottom:4px}.task p{color:var(--muted);font-size:15px}
+kbd,code{font-family:var(--mono);font-size:.88em;background:var(--paper-2);border:1px solid var(--line);border-radius:5px;padding:1px 6px}
 
-    /* DOWNLOAD */
-    #download { background:linear-gradient(180deg,#0d3b87 0%,var(--sky-dark) 100%); text-align:center; }
-    #download .section-sub { margin-inline:auto; }
-    .download-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:24px; margin-top:64px; }
-    .download-card { background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.12); border-radius:24px; padding:40px 32px; text-align:center; transition:transform .3s,background .3s,box-shadow .3s; }
-    .download-card:hover { transform:translateY(-8px); background:rgba(255,255,255,.09); box-shadow:0 24px 64px rgba(0,0,0,.35); }
-    .dl-icon { font-size:48px; margin-bottom:20px; }
-    .dl-title { font-size:22px; font-weight:800; margin-bottom:8px; }
-    .dl-sub { font-size:13px; color:var(--text-muted); margin-bottom:28px; line-height:1.5; }
-    .dl-btn { display:inline-flex; align-items:center; gap:8px; background:linear-gradient(135deg,var(--accent),var(--accent2)); color:#fff; padding:13px 28px; border-radius:100px; font-size:14px; font-weight:700; text-decoration:none; transition:opacity .2s,transform .2s; box-shadow:0 6px 20px rgba(0,114,255,.35); }
-    .dl-btn:hover { opacity:.88; transform:translateY(-2px); }
-    .dl-badge { margin-top:14px; font-size:11px; color:var(--text-muted); }
-    .dl-badge a { color:var(--accent); text-decoration:none; }
-    .install-cmd-box { display:flex; align-items:center; justify-content:space-between; background:rgba(0,0,0,.35); border:1px solid rgba(0,198,255,.25); border-radius:10px; padding:10px 14px; cursor:pointer; gap:8px; transition:border-color .2s,background .2s; }
-    .install-cmd-box:hover { border-color:rgba(0,198,255,.6); background:rgba(0,0,0,.5); }
-    .cmd-text { font-family:'Courier New',monospace; font-size:10.5px; color:var(--accent); word-break:break-all; flex:1; }
-    .cmd-copy { font-size:11px; font-weight:600; color:rgba(255,255,255,.6); white-space:nowrap; background:rgba(255,255,255,.1); padding:3px 10px; border-radius:6px; transition:background .2s,color .2s; }
-    .install-cmd-box:hover .cmd-copy { background:rgba(0,198,255,.25); color:#fff; }
-    .gh-box { margin-top:60px; padding:40px; background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.1); border-radius:24px; display:flex; align-items:center; justify-content:space-between; gap:24px; flex-wrap:wrap; }
-    .gh-link { display:inline-flex; align-items:center; gap:10px; background:rgba(255,255,255,.1); border:1px solid rgba(255,255,255,.2); color:#fff; padding:14px 28px; border-radius:100px; font-size:15px; font-weight:600; text-decoration:none; transition:background .2s; }
-    .gh-link:hover { background:rgba(255,255,255,.18); }
+/* privacy */
+.dark{background:var(--night);color:#EDEDEF;border-top:0}
+.dark .eyebrow{color:var(--mint)}.dark .sec-lead{color:#9C9EA6}
+.facts{margin-top:48px;display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:#2c2d32;border:1px solid #2c2d32;border-radius:var(--radius);overflow:hidden}
+.fact{background:var(--night);padding:28px}
+.fact h3{font-size:16px;margin-bottom:8px}.fact p{color:#9C9EA6;font-size:15px}
 
-    /* FOOTER */
-    footer { background:rgba(0,0,0,.35); border-top:1px solid rgba(255,255,255,.08); padding:40px 60px; display:flex; align-items:center; justify-content:space-between; gap:20px; flex-wrap:wrap; }
-    .footer-brand { display:flex; align-items:center; gap:10px; }
-    .footer-brand span { font-size:15px; font-weight:700; }
-    .footer-built { font-size:13px; color:var(--text-muted); }
-    .footer-built a { color:var(--accent); text-decoration:none; font-weight:600; }
-    .footer-built a:hover { text-decoration:underline; }
-    .footer-copy { font-size:12px; color:rgba(255,255,255,.35); }
+/* downloads */
+.dl{margin-top:48px;border:1px solid var(--line);border-radius:var(--radius);background:#fff;overflow:hidden}
+.dl-row{display:grid;grid-template-columns:1.1fr 1.6fr auto;gap:24px;align-items:center;padding:24px 28px;border-top:1px solid var(--line)}
+.dl-row:first-child{border-top:0}
+.dl-row.me{background:#F7FBF8}
+.dl-row h3{font-size:18px}.dl-row small{display:block;color:var(--faint);font-size:13.5px}
+.dl-row p{color:var(--muted);font-size:14.5px}
+.cmd{margin-top:20px;background:var(--night);color:#d7d8dc;border-radius:12px;padding:16px 18px;font:13.5px/1.6 var(--mono);overflow-x:auto;white-space:nowrap}
+.cmd span{color:#4ADE9B}
+.small{color:var(--muted);font-size:14.5px;margin-top:14px}
 
-    /* RESPONSIVE */
-    /* TERMINAL */
-    .hero-terminal { background:#111; border:1px solid rgba(255,255,255,.1); border-radius:12px; padding:12px 16px; margin:0 auto 80px; max-width:540px; text-align:left; box-shadow:0 20px 40px rgba(0,0,0,.4); }
-    .term-header { display:flex; gap:8px; margin-bottom:12px; align-items:center; }
-    .term-dot { width:12px; height:12px; border-radius:50%; }
-    .term-dot.r { background:#ff5f56; } .term-dot.y { background:#ffbd2e; } .term-dot.g { background:#27c93f; }
-    .term-title { margin-left:auto; margin-right:auto; color:rgba(255,255,255,.4); font-size:12px; font-weight:600; padding-right:44px; }
-    .term-body { font-family:'Courier New', monospace; font-size:14px; color:#fff; line-height:1.6; }
-    .term-comment { color:#a3be8c; margin-bottom:4px; font-size:13px; font-family:'Inter', sans-serif; }
-    .term-prompt { color:#88c0d0; font-weight:bold; }
-    .typewriter { overflow:hidden; white-space:nowrap; border-right:2px solid transparent; width:0; animation:typing 2.5s steps(35, end) 1s forwards, blink-caret .75s step-end infinite; display:inline-block; vertical-align:bottom; }
-    @keyframes typing { from { width:0; } to { width:100%; } }
-    @keyframes blink-caret { from, to { border-color:transparent; } 50% { border-color:#fff; } }
-    
-    @media(max-width:768px) {
-      nav { padding:16px 24px; }
-      .nav-links { display:none; }
-      section { padding:70px 24px; }
-      .stats-bar { padding:32px 24px; gap:40px; }
-      .steps-grid, .screenshots-grid { grid-template-columns:1fr; }
-      footer { flex-direction:column; text-align:center; padding:32px 24px; }
-      .hero-terminal { max-width: 90vw; }
-      .typewriter { font-size: 11.5px; }
-    }
-  </style>
+/* troubleshooting */
+.tgroup{margin-top:44px}
+.tgroup>h3{font-size:13px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--faint);margin-bottom:10px}
+details{border-top:1px solid var(--line)}
+details:last-of-type{border-bottom:1px solid var(--line)}
+summary{list-style:none;cursor:pointer;display:flex;gap:16px;align-items:center;padding:19px 4px;font-weight:600;font-size:16.5px}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"";margin-left:auto;width:9px;height:9px;border-right:2px solid var(--faint);border-bottom:2px solid var(--faint);transform:rotate(45deg) translateY(-2px);transition:transform .2s;flex:none}
+details[open] summary::after{transform:rotate(-135deg) translateY(-2px)}
+summary:hover{color:var(--green)}
+.ans{padding:0 4px 24px;max-width:46em;color:var(--muted);font-size:15.5px}
+.ans p+p,.ans p+ol,.ans ol+p{margin-top:10px}
+.ans ol{padding-left:20px}.ans li{margin:4px 0}
+.ans b{color:var(--ink)}
+.why{display:inline-block;font-size:12.5px;font-weight:600;color:var(--green);background:#E1F0E8;border-radius:6px;padding:2px 8px;margin-right:8px}
+
+footer{border-top:1px solid var(--line);padding:40px 0 56px;color:var(--muted);font-size:14px}
+.foot{display:flex;flex-wrap:wrap;gap:12px 32px;align-items:center}
+.foot a{text-decoration:none}.foot a:hover{color:var(--ink)}
+.foot .r{margin-left:auto}
+
+@media(max-width:900px){
+  nav ul{display:none}.nav{justify-content:space-between}
+  .hero{padding:44px 0 64px}.hero-grid{grid-template-columns:1fr;gap:40px}
+  .features,.tasks{grid-template-columns:1fr}.feat:nth-child(2){border-top:1px solid var(--line)}
+  .steps{grid-template-columns:1fr}.facts{grid-template-columns:1fr}
+  .dl-row{grid-template-columns:1fr;gap:10px}
+  section{padding:68px 0}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
 </head>
 <body>
 
-<!-- NAVBAR -->
-<nav>
-  <a href="#" class="nav-logo">
-    <img src="images/app_icon.jpg" alt="WirelessConnect Logo" style="width: 32px; height: 32px; border-radius: 8px;" />
-    <span>WirelessConnect</span>
-  </a>
-  <ul class="nav-links">
-    <li><a href="#features">Features</a></li>
-    <li><a href="#how-it-works">How it Works</a></li>
-    <li><a href="#screenshots">Screenshots</a></li>
-    <li><a href="#download">Download</a></li>
-  </ul>
-  <a href="#download" class="nav-cta">Download Free</a>
-</nav>
-
-<!-- HERO -->
-<section class="hero">
-  <div class="hero-bg"></div>
-  <div class="hero-gradient"></div>
-  <div class="hero-stars"></div>
-  <div class="hero-content">
-    <div class="hero-badge"><span class="dot"></span> Free &amp; Open Source</div>
-    <h1>Control Your Android,<br/>Wirelessly.</h1>
-    <p class="hero-sub">WirelessConnect lets you mirror, control, and manage your Android device from your PC — no USB cable, no drivers, no hassle. Just connect and go.</p>
-    <div class="hero-btns">
-      <a href="#download" class="btn-primary">&#11015; Download Free</a>
-      <a href="#how-it-works" class="btn-secondary">See How It Works</a>
-    </div>
-    
-    <div class="hero-terminal">
-      <div class="term-header">
-        <div class="term-dot r"></div><div class="term-dot y"></div><div class="term-dot g"></div>
-        <div class="term-title">Terminal &mdash; Install Dependencies</div>
-      </div>
-      <div class="term-body">
-        <div class="term-comment"># macOS (Homebrew)</div>
-        <div><span class="term-prompt">~ $</span> brew install android-platform-tools scrcpy</div>
-        
-        <div class="term-comment" style="margin-top: 12px;"># Linux (Ubuntu/Debian)</div>
-        <div><span class="term-prompt">~ $</span> sudo apt install adb scrcpy</div>
-        
-        <div class="term-comment" style="margin-top: 12px;"># Windows (using Scoop)</div>
-        <div><span class="term-prompt" style="color:#d08770;">C:\></span> scoop install adb scrcpy</div>
-      </div>
-    </div>
+<header>
+  <div class="wrap nav">
+    <a class="brand" href="#top"><i></i>WirelessConnect</a>
+    <nav><ul>
+      <li><a href="#features">What it does</a></li>
+      <li><a href="#start">Get started</a></li>
+      <li><a href="#help">Troubleshooting</a></li>
+      <li><a href="#privacy">Privacy</a></li>
+    </ul></nav>
+    <a class="btn btn-dark btn-sm" href="#download">Download</a>
   </div>
-  <div class="hero-screenshot">
-    <img src="images/app_screenshot.png" alt="WirelessConnect App Screenshot" />
-  </div>
-</section>
+</header>
 
-<!-- STATS -->
-<div class="stats-bar">
-  <div class="stat"><div class="stat-number">0ms</div><div class="stat-label">Near-Zero Latency</div></div>
-  <div class="stat"><div class="stat-number">3</div><div class="stat-label">Platforms Supported</div></div>
-  <div class="stat"><div class="stat-number">USB-Free</div><div class="stat-label">100% Wireless</div></div>
-  <div class="stat"><div class="stat-number">Free</div><div class="stat-label">No Subscription</div></div>
-</div>
-
-<!-- FEATURES -->
-<section id="features">
-  <div class="container">
-    <div class="section-tag">Features</div>
-    <h2 class="section-title">Everything you need,<br/>nothing you don't.</h2>
-    <p class="section-sub">A clean, powerful tool built for developers, testers, and power users who want full control over their Android device.</p>
-    <div class="features-grid">
-      <div class="feature-card"><div class="feature-icon">&#128225;</div><div class="feature-title">QR Code Quick Pair</div><div class="feature-desc">Connect via Wi-Fi using Android's Wireless Debugging. Simply scan the QR code displayed on your PC with your phone camera to pair instantly!</div></div>
-      <div class="feature-card"><div class="feature-icon">&#128193;</div><div class="feature-title">Built-in File Explorer</div><div class="feature-desc">Browse your Android storage directly from your computer. Push files to your phone or pull them to your desktop seamlessly with quick access folders.</div></div>
-      <div class="feature-card"><div class="feature-icon">&#128421;&#65039;</div><div class="feature-title">60fps Screen Mirroring</div><div class="feature-desc">See your phone screen live on your desktop. Missing dependencies? Use our one-click auto-installer directly inside the app to set everything up!</div></div>
-      <div class="feature-card"><div class="feature-icon">&#9889;</div><div class="feature-title">mDNS Auto-Connect</div><div class="feature-desc">Never type an IP address manually. WirelessConnect automatically discovers and resolves mDNS connections securely over your local network.</div></div>
-      <div class="feature-card"><div class="feature-icon">&#128241;</div><div class="feature-title">Multi-Device Support</div><div class="feature-desc">Connect and manage multiple Android devices simultaneously. Switch between them with a single click from the clean sidebar panel.</div></div>
-      <div class="feature-card"><div class="feature-icon">&#127760;</div><div class="feature-title">Cross-Platform</div><div class="feature-desc">Available natively for macOS, Windows, and Linux. One consistent, powerful experience across all your machines.</div></div>
+<main id="top">
+<div class="hero"><div class="wrap hero-grid">
+  <div>
+    <h1>Your phone, on your desktop. <em>No cable needed.</em></h1>
+    <p class="lead">See your Android screen on your computer, control it with the mouse and keyboard, take screenshots and move files. Over Wi-Fi or USB.</p>
+    <div class="cta">
+      <a class="btn btn-dark" id="primary-dl" href="https://github.com/ranasheikh11/wirelessconnector/releases/latest">Download</a>
+      <a class="btn btn-line" href="#download">All platforms</a>
     </div>
+    <p class="fine" id="dl-fine">Free for Mac, Windows and Linux. <a href="https://github.com/ranasheikh11/wirelessconnector">Source on GitHub</a></p>
   </div>
-</section>
 
-<!-- HOW IT WORKS -->
-<section id="how-it-works">
-  <div class="container">
-    <div class="steps-grid">
-      <div>
-        <div class="section-tag">How It Works</div>
-        <h2 class="section-title">Connect in under<br/>60 seconds.</h2>
-        <p class="section-sub" style="margin-bottom:48px;">Follow these simple steps and your phone will be on your screen in no time.</p>
-        <div class="steps-list">
-          <div class="step"><div class="step-num">1</div><div><div class="step-title">Enable Developer Options</div><div class="step-desc">On your Android phone, go to Settings &rarr; About Phone and tap "Build number" 7 times to unlock Developer Options.</div></div></div>
-          <div class="step"><div class="step-num">2</div><div><div class="step-title">Turn On Wireless Debugging</div><div class="step-desc">Go to Settings &rarr; Developer Options &rarr; Wireless Debugging and switch it on. Make sure your phone and PC are on the same Wi-Fi.</div></div></div>
-          <div class="step"><div class="step-num">3</div><div><div class="step-title">Pair with Pairing Code</div><div class="step-desc">Tap "Pair device with pairing code" on your phone, then enter the IP, Pair Port, and 6-digit code into WirelessConnect.</div></div></div>
-          <div class="step"><div class="step-num">4</div><div><div class="step-title">Open Live Screen &amp; Control</div><div class="step-desc">Hit "Pair &amp; Connect" — your device appears in the sidebar. Click "Open Live Screen" and start mirroring!</div></div></div>
-        </div>
+  <!-- The app, drawn in CSS -->
+  <div class="mock" role="img" aria-label="The WirelessConnect window: device list on the left, a phone preview in the middle, controls on the right">
+    <div class="m-bar">
+      <span class="m-dot" style="background:#FF5F57"></span><span class="m-dot" style="background:#FEBC2E"></span><span class="m-dot" style="background:#28C840"></span>
+      <span class="m-title"><i></i>WirelessConnect</span><span class="m-chip">2 devices</span>
+    </div>
+    <div class="m-body">
+      <div class="m-side">
+        <b>Devices</b>
+        <div class="m-row on"><s></s><div><span>Pixel 8</span><small>USB · 92%</small></div></div>
+        <div class="m-row"><s></s><div><span>Galaxy A54</span><small>192.168.1.23:41235</small></div></div>
       </div>
-      <div class="steps-image">
-        <div class="img-glow"></div>
-        <img src="images/pairing_step1.png" alt="Pairing Step Screenshot" />
+      <div class="m-stage"><div class="phone"><div class="apps"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div></div>
+      <div class="m-panel">
+        <h4>Pixel 8</h4><p>Google · Android 15</p>
+        <div class="m-chips"><span>USB</span><span>92%</span></div>
+        <div class="m-go">Mirror screen</div>
+        <div class="m-tiles"><span>Screenshot</span><span>Files</span></div>
+        <div class="m-input">Text to send…</div>
       </div>
     </div>
   </div>
-</section>
+</div></div>
 
-<!-- SCREENSHOTS -->
-<section id="screenshots">
-  <div class="container">
-    <div class="section-tag">Screenshots</div>
-    <h2 class="section-title">A beautiful app<br/>that stays out of your way.</h2>
-    <div class="screenshots-grid">
-      <div class="ss-card"><img src="images/app_screenshot.png" alt="Main Dashboard" /><div class="ss-label">&#128241; Main Dashboard — Device connected &amp; Live Mirror active</div></div>
-      <div class="ss-card"><img src="images/pairing_step1.png" alt="Pairing Guide" /><div class="ss-label">&#128279; Step-by-step pairing guide — Easy setup wizard</div></div>
-      <div class="ss-card"><img src="images/pairing_step2.png" alt="Enter credentials" /><div class="ss-label">&#9999;&#65039; Enter credentials — IP, port and 6-digit code</div></div>
-      <div class="ss-card" style="background:linear-gradient(135deg,rgba(0,198,255,.08),rgba(0,114,255,.12));display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:260px;padding:40px;">
-        <div style="font-size:56px;margin-bottom:16px;">&#128640;</div>
-        <div style="font-size:18px;font-weight:700;margin-bottom:8px;">More features coming</div>
-        <div style="font-size:13px;color:var(--text-muted);text-align:center;max-width:240px;">File transfer, clipboard sync, and more — stay tuned for updates.</div>
-      </div>
+<section id="features"><div class="wrap">
+  <div class="eyebrow">What it does</div>
+  <h2>Everything you reach for your phone to do, from the keyboard you are already using.</h2>
+  <div class="features">
+    <div class="feat"><span class="n">01</span><h3>Mirror and control</h3><p>A sharp, smooth live view of your screen. Click to tap, drag to swipe, type with your real keyboard. Powered by scrcpy.</p></div>
+    <div class="feat"><span class="n">02</span><h3>Screenshots in one click</h3><p>Saved to your Pictures folder and copied to the clipboard, ready to paste into a chat or a document.</p></div>
+    <div class="feat"><span class="n">03</span><h3>Browse and move files</h3><p>Open your phone’s storage like a normal folder. Upload several files at once, download files or whole folders.</p></div>
+    <div class="feat"><span class="n">04</span><h3>Pair by scanning</h3><p>Scan a QR code with your phone and it connects. No typing IP addresses, no terminal. A pairing code works too.</p></div>
+    <div class="feat"><span class="n">05</span><h3>More than one phone</h3><p>Connect several at once, each with its own window. The same phone on USB and Wi-Fi shows up only once.</p></div>
+    <div class="feat"><span class="n">06</span><h3>Clear when something goes wrong</h3><p>Plain-language messages instead of error codes, plus an activity log you can copy or save when you need help.</p></div>
+  </div>
+</div></section>
+
+<section id="start"><div class="wrap">
+  <div class="eyebrow">Get started</div>
+  <h2>Connected in about two minutes.</h2>
+  <p class="sec-lead">You only do the phone setup once. After that your computer remembers it.</p>
+  <div class="steps">
+    <div class="step"><h3>Install and open the app</h3>
+      <p>Download it below. On first launch it offers to fetch the small mirroring tool (scrcpy). It asks first, then checks the file before using it.</p></div>
+    <div class="step"><h3>Turn on Wireless debugging</h3>
+      <p>On the phone:</p>
+      <ul><li>Settings → About phone → tap <b>Build number</b> 7 times</li><li>Settings → Developer options → <b>Wireless debugging</b> on</li></ul></div>
+    <div class="step"><h3>Scan the QR code</h3>
+      <p>In the app press <b>Add device</b>. On the phone choose <b>Pair device with QR code</b> and scan. Done. The phone appears in the list.</p></div>
+  </div>
+  <p class="note"><b>Prefer a cable?</b> Plug the phone in, tap <b>Allow</b> on the “USB debugging” prompt, and it shows up right away. USB works on every network, so it is also the quickest fix if Wi-Fi misbehaves.</p>
+
+  <div class="tasks">
+    <div class="task"><h3>Mirror the screen</h3><p>Select your phone, press <b>Mirror screen</b>. A window opens with the live view. Close it any time.</p></div>
+    <div class="task"><h3>Tap and swipe from the preview</h3><p>The phone in the middle of the app is clickable. Click to tap, drag to swipe. Use the round buttons for Back, Home and Recents.</p></div>
+    <div class="task"><h3>Take a screenshot</h3><p>Press <b>Screenshot</b>. It is saved in <code>Pictures/WirelessConnect</code> and copied, so you can paste it straight away.</p></div>
+    <div class="task"><h3>Send text to the phone</h3><p>Tap a text field on the phone, type in the box on the right and press Enter. English letters, numbers and common symbols only. Use the mirror window for other languages.</p></div>
+    <div class="task"><h3>Move files</h3><p>Press <b>Files</b>. Hover a row to download or delete. <b>Upload</b> sends files into the folder you are viewing.</p></div>
+    <div class="task"><h3>Something not working?</h3><p>Press the <kbd>&gt;_</kbd> icon at the top right to see the activity log, or read the troubleshooting guide below.</p></div>
+  </div>
+</div></section>
+
+<section id="download"><div class="wrap">
+  <div class="eyebrow">Download</div>
+  <h2>Pick your computer.</h2>
+  <p class="sec-lead">Latest release, built automatically from the source on GitHub.</p>
+  <div class="dl" id="dl-list">
+    <div class="dl-row" data-os="mac">
+      <div><h3>macOS</h3><small>Apple silicon and Intel · macOS 11 or newer</small></div>
+      <p>Open the disk image and drag WirelessConnect to Applications.</p>
+      <a class="btn btn-dark btn-sm" href="https://github.com/ranasheikh11/wirelessconnector/releases/latest/download/WirelessConnect-macOS.dmg">Download .dmg</a>
+    </div>
+    <div class="dl-row" data-os="win">
+      <div><h3>Windows</h3><small>64-bit · Windows 10 or newer</small></div>
+      <p>Unzip anywhere and run <code>wirelessconnect.exe</code>. No installer.</p>
+      <a class="btn btn-dark btn-sm" href="https://github.com/ranasheikh11/wirelessconnector/releases/latest/download/WirelessConnect-Windows.zip">Download .zip</a>
+    </div>
+    <div class="dl-row" data-os="linux">
+      <div><h3>Linux</h3><small>64-bit (x86_64) · GTK 3</small></div>
+      <p>Extract and run <code>./wirelessconnect</code>. Install <code>zenity</code> if file pickers do not open.</p>
+      <a class="btn btn-dark btn-sm" href="https://github.com/ranasheikh11/wirelessconnector/releases/latest/download/WirelessConnect-Linux.tar.gz">Download .tar.gz</a>
     </div>
   </div>
-</section>
+  <p class="small">Want to verify a download? Every release includes <a href="https://github.com/ranasheikh11/wirelessconnector/releases/latest/download/SHA256SUMS.txt">SHA256SUMS.txt</a>.</p>
+  <div class="cmd" aria-label="macOS one-line install"><span>$</span> curl -fsSL https://raw.githubusercontent.com/ranasheikh11/wirelessconnector/main/install.sh | bash</div>
+  <p class="small">The command above is the one-line install for macOS. It downloads the latest release, checks its checksum and puts the app in Applications.</p>
+</div></section>
 
-<!-- DOWNLOAD -->
-<section id="download">
-  <div class="container">
-    <div class="section-tag">Download</div>
-    <h2 class="section-title">Get WirelessConnect<br/>for your platform.</h2>
-    <p class="section-sub">Free forever. No account required. Just download, install, and connect.</p>
-    <div class="download-grid">
-      <div class="download-card">
-        <div class="dl-icon">&#63743;</div>
-        <div class="dl-title">macOS</div>
-        <div class="dl-sub">macOS 12 Monterey or later<br/>Apple Silicon &amp; Intel supported</div>
-        <a href="https://github.com/ranasheikh64/wirelessconnector/releases/download/v1.0.0/WirelessConnect_Mac.dmg" class="dl-btn">&#11015; Download DMG</a>
-        <div style="margin:12px 0 6px;font-size:11px;color:rgba(255,255,255,0.45);text-align:center;letter-spacing:1px;text-transform:uppercase;">— or install via Terminal —</div>
-        <div class="install-cmd-box" onclick="copyInstallCmd(this)">
-          <span class="cmd-text">curl -sL https://raw.githubusercontent.com/ranasheikh64/wirelessconnector/main/install.sh | bash</span>
-          <span class="cmd-copy" id="copy-label">Copy</span>
-        </div>
-        <div class="dl-badge" style="margin-top:8px;">No quarantine issues · One command installs everything</div>
-      </div>
-      <div class="download-card">
-        <div class="dl-icon">&#129695;</div>
-        <div class="dl-title">Windows</div>
-        <div class="dl-sub">Windows 10 / 11<br/>64-bit (x64) supported</div>
-        <a href="https://github.com/ranasheikh64/wirelessconnector/releases/download/v1.0.0/WirelessConnect-windows.zip" class="dl-btn">&#11015; Download for Windows</a>
-        <div class="dl-badge">Requires scrcpy for Windows &middot; <a href="https://github.com/ranasheikh64/wirelessconnector#windows">Install guide &rarr;</a></div>
-      </div>
-      <div class="download-card">
-        <div class="dl-icon">&#128039;</div>
-        <div class="dl-title">Linux</div>
-        <div class="dl-sub">Ubuntu 20.04+ / Debian-based<br/>x64 supported</div>
-        <a href="https://github.com/ranasheikh64/wirelessconnector/releases/download/v1.0.0/WirelessConnect-linux.zip" class="dl-btn">&#11015; Download for Linux</a>
-        <div class="dl-badge">Requires adb &amp; scrcpy &middot; <a href="https://github.com/ranasheikh64/wirelessconnector#linux">Install guide &rarr;</a></div>
-      </div>
-    </div>
-    <div class="gh-box">
-      <div>
-        <div style="font-size:20px;font-weight:700;margin-bottom:6px;">Open Source on GitHub</div>
-        <div style="font-size:14px;color:var(--text-muted);">View source code, report issues, or contribute to the project.</div>
-      </div>
-      <a href="https://github.com/ranasheikh64/wirelessconnector" target="_blank" class="gh-link">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2A10 10 0 0 0 2 12c0 4.42 2.87 8.17 6.84 9.5.5.08.66-.23.66-.5v-1.69c-2.77.6-3.36-1.34-3.36-1.34-.46-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.87 1.52 2.34 1.07 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.55-1.11-4.55-4.92 0-1.11.38-2 1.03-2.71-.1-.25-.45-1.29.1-2.64 0 0 .84-.27 2.75 1.02.79-.22 1.65-.33 2.5-.33.85 0 1.71.11 2.5.33 1.91-1.29 2.75-1.02 2.75-1.02.55 1.35.2 2.39.1 2.64.65.71 1.03 1.6 1.03 2.71 0 3.82-2.34 4.66-4.57 4.91.36.31.69.92.69 1.85V21c0 .27.16.59.67.5C19.14 20.16 22 16.42 22 12A10 10 0 0 0 12 2z"/></svg>
-        View on GitHub
-      </a>
-    </div>
+<section id="help"><div class="wrap">
+  <div class="eyebrow">Troubleshooting</div>
+  <h2>If something does not work, start here.</h2>
+  <p class="sec-lead">Find what you are seeing, read the one-line reason, follow the fix. Most problems are the network, and have a quick way around.</p>
+
+  <div class="tgroup"><h3>Connecting over Wi-Fi</h3>
+    <details><summary>I scan the QR code and the phone says “Pairing device”, but nothing happens</summary>
+      <div class="ans"><p><span class="why">Most likely</span>Your router is stopping Wi-Fi devices from talking to each other.</p>
+      <p>Guest networks and some home, office and hostel routers turn on <b>AP / client isolation</b>. The computer and phone both show the same Wi-Fi name, but cannot reach each other. No app can get around this.</p>
+      <ol><li><b>Quickest:</b> turn on the phone’s hotspot and connect your computer to it. Then scan again.</li><li>Or use a USB cable. It works on any network.</li><li>Or in your router settings turn off “AP isolation” / “Client isolation”, and use the main Wi-Fi, not the guest one.</li></ol>
+      <p>Not sure? Open the activity log (the <kbd>&gt;_</kbd> icon). If it says <i>“Cannot reach … Likely router client isolation”</i>, this is the cause.</p></div></details>
+    <details><summary>The pairing code is rejected</summary>
+      <div class="ans"><p>The code changes every time the pairing screen opens, and it only works while that screen is still showing. Re-open <b>Pair device with pairing code</b> on the phone, then type the new code together with the IP and port shown on the same screen. The pairing port is different from the main Wireless debugging port.</p></div></details>
+    <details><summary>It says “Paired”, but the phone never shows up</summary>
+      <div class="ans"><p>Pairing and connecting are two steps, and the connection port changes whenever Wireless debugging is switched on. Go to the <b>IP &amp; port</b> tab and enter the <b>IP address &amp; Port</b> shown at the top of the Wireless debugging screen (not the pairing port).</p></div></details>
+    <details><summary>It worked yesterday, now the phone is offline</summary>
+      <div class="ans"><p>The phone’s port changes each time Wireless debugging is turned off and on, when the phone restarts, or when it joins a different Wi-Fi. Open Wireless debugging, check the current IP and port, then use <b>Add device → IP &amp; port</b>. Pressing the restart icon at the top right (Restart ADB) also clears most stale connections.</p></div></details>
+    <details><summary>Both are on Wi-Fi but the phone is not discovered on a Mac</summary>
+      <div class="ans"><p>macOS asks permission before an app can look for devices on your network. Open <b>System Settings → Privacy &amp; Security → Local Network</b> and switch WirelessConnect on. Then reopen the app.</p></div></details>
   </div>
-</section>
 
-<!-- TROUBLESHOOTING -->
-<section id="troubleshoot" style="background:linear-gradient(180deg,#071b4a 0%,#0a2a6e 100%); padding:80px 48px;">
-  <div style="max-width:860px; margin:0 auto;">
-    <div style="font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#29b6f6;margin-bottom:10px;">Troubleshooting</div>
-    <h2 style="font-size:clamp(24px,3.5vw,36px);font-weight:800;letter-spacing:-.8px;margin-bottom:8px;">Having trouble? We've got you.</h2>
-    <p style="font-size:16px;color:rgba(255,255,255,.65);line-height:1.65;margin-bottom:44px;">Here are the most common issues and how to fix them.</p>
-
-    <div style="display:flex;flex-direction:column;gap:16px;">
-
-      <!-- Issue 1 -->
-      <details style="background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.10);border-radius:16px;overflow:hidden;">
-        <summary style="padding:20px 24px;font-size:15px;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:12px;list-style:none;">
-          <span style="width:32px;height:32px;border-radius:50%;background:rgba(239,68,68,.15);border:1px solid rgba(239,68,68,.30);display:inline-flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0;">&#128274;</span>
-          "Pairing failed. Check the 6-digit code." error
-        </summary>
-        <div style="padding:0 24px 20px;border-top:1px solid rgba(255,255,255,.08);margin-top:0;">
-          <p style="font-size:14px;color:rgba(255,255,255,.65);line-height:1.7;margin-top:16px;margin-bottom:12px;">The pairing code expires within <strong>60–90 seconds</strong>. If you were slow entering the details, the code expired.</p>
-          <div style="background:rgba(41,182,246,.08);border:1px solid rgba(41,182,246,.20);border-radius:10px;padding:14px 16px;">
-            <p style="font-size:13px;font-weight:600;color:#29b6f6;margin-bottom:8px;">&#9989; Fix:</p>
-            <ol style="font-size:13px;color:rgba(255,255,255,.75);line-height:1.8;padding-left:18px;">
-              <li>On your phone, tap <strong>"Pair device with pairing code"</strong> again to get a fresh code.</li>
-              <li>Quickly fill in the new IP, Pair Port, Pairing Code, and Debug Port in the app.</li>
-              <li>Hit <strong>"Pair &amp; Connect"</strong> immediately.</li>
-            </ol>
-          </div>
-        </div>
-      </details>
-
-      <!-- Issue 2 -->
-      <details style="background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.10);border-radius:16px;overflow:hidden;">
-        <summary style="padding:20px 24px;font-size:15px;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:12px;list-style:none;">
-          <span style="width:32px;height:32px;border-radius:50%;background:rgba(239,68,68,.15);border:1px solid rgba(239,68,68,.30);display:inline-flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0;">&#128241;</span>
-          "error: protocol fault (couldn't read status message)"
-        </summary>
-        <div style="padding:0 24px 20px;border-top:1px solid rgba(255,255,255,.08);margin-top:0;">
-          <p style="font-size:14px;color:rgba(255,255,255,.65);line-height:1.7;margin-top:16px;margin-bottom:12px;">This is a generic ADB error on macOS. It happens when the app tries to connect to your phone's IP and Port, but the connection fails or the phone doesn't respond. ADB shows this "protocol fault" instead of a direct Connection Refused error.</p>
-          <div style="background:rgba(41,182,246,.08);border:1px solid rgba(41,182,246,.20);border-radius:10px;padding:14px 16px;">
-            <p style="font-size:13px;font-weight:600;color:#29b6f6;margin-bottom:8px;">&#9989; Fixes:</p>
-            <ol style="font-size:13px;color:rgba(255,255,255,.75);line-height:1.8;padding-left:18px;">
-              <li><strong>Wrong Port (Most Common):</strong> The main Wireless Debugging screen shows an IP and Port. But when you tap "Pair device with pairing code", the popup shows a <strong>different port</strong>! You MUST use the port shown in the popup for pairing.</li>
-              <li><strong>Not on the same Wi-Fi:</strong> Ensure both your Mac and Android phone are on the exact same Wi-Fi network. Some routers have "AP Isolation" or "Guest Network" enabled, which blocks devices from communicating. Try a mobile hotspot to test.</li>
-              <li><strong>macOS Firewall & Local Network Permission:</strong> If your Mac's firewall is on (System Settings > Network > Firewall), try disabling it temporarily. If you are on macOS 15 (Sequoia), ensure the app has Local Network access in System Settings > Privacy & Security > Local Network.</li>
-              <li><strong>Check Network Reachability:</strong> Open your Mac Terminal and type <code>ping [YOUR_PHONE_IP]</code>. If it says "Request timeout", your Mac cannot reach the phone at all.</li>
-            </ol>
-          </div>
-        </div>
-      </details>
-
-      <!-- Issue 3 -->
-      <details style="background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.10);border-radius:16px;overflow:hidden;">
-        <summary style="padding:20px 24px;font-size:15px;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:12px;list-style:none;">
-          <span style="width:32px;height:32px;border-radius:50%;background:rgba(239,68,68,.15);border:1px solid rgba(239,68,68,.30);display:inline-flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0;">&#128187;</span>
-          PC on Ethernet, Phone on Wi-Fi (Different Networks)
-        </summary>
-        <div style="padding:0 24px 20px;border-top:1px solid rgba(255,255,255,.08);margin-top:0;">
-          <p style="font-size:14px;color:rgba(255,255,255,.65);line-height:1.7;margin-top:16px;margin-bottom:12px;">If your PC is connected via an Ethernet cable and your phone is on Wi-Fi, they can connect <strong>only if they are on the same router (same subnet)</strong>. If they are on different networks, they cannot communicate natively. Here are the best workarounds:</p>
-          <div style="background:rgba(41,182,246,.08);border:1px solid rgba(41,182,246,.20);border-radius:10px;padding:14px 16px;">
-            <p style="font-size:13px;font-weight:600;color:#29b6f6;margin-bottom:8px;">&#9989; Solutions:</p>
-            <ol style="font-size:13px;color:rgba(255,255,255,.75);line-height:1.8;padding-left:18px;">
-              <li><strong>Virtual LAN (Software - Recommended):</strong> Install a free Virtual Private Network tool like <strong>Tailscale</strong> or <strong>ZeroTier</strong> on both your PC and Phone. They will assign a virtual IP to your phone (e.g., <code>100.x.x.x</code>). Enter this virtual IP in WirelessConnect to connect from anywhere!</li>
-              <li><strong>PC Mobile Hotspot (Best Performance):</strong> If your PC has a Wi-Fi card, turn on "Mobile Hotspot" in your PC's network settings. Connect your Android phone directly to the PC's hotspot. This ensures a direct connection with 0ms latency!</li>
-              <li><strong>USB Wi-Fi Adapter (Hardware):</strong> If your desktop PC lacks a Wi-Fi card, you can buy a cheap USB Wi-Fi dongle ($5). Plug it in, enable Mobile Hotspot from the PC, and connect your phone directly.</li>
-              <li><strong>USB Tethering (Temporary Bridge):</strong> Connect your phone to the PC via USB temporarily and turn on "USB Tethering" in your phone's network settings. This creates a direct local network between them. You can then connect via the app using the new tethering IP.</li>
-            </ol>
-          </div>
-        </div>
-      </details>
-      
-    </div>
+  <div class="tgroup"><h3>The phone</h3>
+    <details><summary>The phone shows as “Waiting for approval”</summary>
+      <div class="ans"><p>Look at the phone screen. Tap <b>Allow</b> on the “Allow USB debugging?” prompt and tick <b>Always allow from this computer</b>. If no prompt appears, unplug and re-plug the cable, or turn USB debugging off and on in Developer options.</p></div></details>
+    <details><summary>I cannot find Developer options</summary>
+      <div class="ans"><p>It is hidden until you unlock it. Open <b>Settings → About phone</b> and tap <b>Build number</b> seven times. You will see “You are now a developer”. Developer options then appears in Settings, or under System on some phones.</p></div></details>
+    <details><summary>I have two phones and the wrong one reacts</summary>
+      <div class="ans"><p>Everything in the right-hand panel applies to the phone highlighted in the list. Click the phone you want first. Each phone gets its own mirror window, titled with its name.</p></div></details>
   </div>
-</section>
 
-<footer>
-  <div class="footer-brand">
-    <img src="images/app_icon.jpg" alt="WirelessConnect Logo" style="width: 28px; height: 28px; border-radius: 6px;" />
-    <span>WirelessConnect</span>
+  <div class="tgroup"><h3>Mirroring, screenshots and typing</h3>
+    <details><summary>“Mirror screen” is replaced by “Set up mirroring”</summary>
+      <div class="ans"><p>The mirroring tool (scrcpy) is not on your computer yet. Press the button and allow the one-time download of about 10 to 18 MB. It comes from scrcpy’s official GitHub release, is checked against a fixed fingerprint, and is kept inside the app’s own folder.</p></div></details>
+    <details><summary>The mirror window opens and closes straight away</summary>
+      <div class="ans"><p>The app shows the reason in the message at the bottom. The usual ones: the phone is locked or asleep (wake it and retry), the approval prompt was not accepted, or another program is already using the phone (close Android Studio’s device mirroring, then retry).</p></div></details>
+    <details><summary>My screenshot is black, or it fails</summary>
+      <div class="ans"><p>Some apps block screenshots on purpose, such as banking apps, streaming apps and password managers. Android hides their content from any capture tool. Try from the home screen to confirm everything else works.</p></div></details>
+    <details><summary>Typing in other languages does not work</summary>
+      <div class="ans"><p>Android’s input method for connected computers only accepts English letters, numbers and common symbols. Open <b>Mirror screen</b> and type with the mirror window focused, or use the phone’s keyboard.</p></div></details>
   </div>
-  <div class="footer-built" style="display:flex;align-items:center;gap:6px;">
-    Built by 
-    <a href="https://ranasheikh64.github.io/jronix-software-solutions/" target="_blank" style="display:inline-flex;align-items:center;gap:6px;">
-      <img src="images/jronix_logo.png" alt="Jronix Logo" style="width: 18px; height: 18px; border-radius: 4px;" />
-      Jronix &ndash; Software Solutions
-      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-left:-2px;"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
-    </a>
+
+  <div class="tgroup"><h3>Installing</h3>
+    <details><summary>Mac: “WirelessConnect can’t be opened” or “is damaged”</summary>
+      <div class="ans"><p><span class="why">Why</span>The app is not signed with a paid Apple developer certificate, so macOS is cautious on first launch. It is not damaged.</p>
+      <ol><li>Install with the one-line command in the Download section. It removes the quarantine flag for you.</li><li>Or: open <b>System Settings → Privacy &amp; Security</b>, scroll down and press <b>Open Anyway</b> next to WirelessConnect.</li><li>Or in Terminal: <code>xattr -cr /Applications/wirelessconnect.app</code></li></ol></div></details>
+    <details><summary>Windows: “Windows protected your PC”</summary>
+      <div class="ans"><p>SmartScreen shows this for any app it has not seen many times. Press <b>More info</b>, then <b>Run anyway</b>. If a firewall prompt appears, allow access on private networks so the phone can be found.</p></div></details>
+    <details><summary>Linux: the app will not start, or file dialogs do not open</summary>
+      <div class="ans"><p>Make sure GTK 3 is installed, and that the file is executable: <code>chmod +x wirelessconnect</code>. For upload and download dialogs install <code>zenity</code> (<code>sudo apt install zenity</code>). If your phone is not detected over USB, add a udev rule or install <code>android-sdk-platform-tools-common</code>.</p></div></details>
+    <details><summary>Still stuck?</summary>
+      <div class="ans"><p>Open the activity log (<kbd>&gt;_</kbd> at the top right), press <b>Copy everything</b>, and paste it into a <a href="https://github.com/ranasheikh11/wirelessconnector/issues/new">new issue</a>. The log stays on your computer until you share it, and may contain IP addresses, so look it over first.</p></div></details>
   </div>
-  <div class="footer-copy">&copy; 2025 WirelessConnect. All rights reserved.</div>
-</footer>
+</div></section>
+
+<section id="privacy" class="dark"><div class="wrap">
+  <div class="eyebrow">Privacy</div>
+  <h2>It talks to your phone. Nothing else.</h2>
+  <p class="sec-lead">No account, no analytics, no ads. Your screen, files and photos never leave your own network.</p>
+  <div class="facts">
+    <div class="fact"><h3>No tracking</h3><p>The app has no analytics and sends nothing about you or your phone. The website loads no fonts or scripts from third parties.</p></div>
+    <div class="fact"><h3>One optional download</h3><p>If you choose to set up mirroring, it fetches scrcpy from its official GitHub release and verifies a SHA-256 fingerprint first.</p></div>
+    <div class="fact"><h3>You are in control</h3><p>Pairing codes are never written to the log. Deleting files always asks first. Disconnect from the app at any time.</p></div>
+  </div>
+</div></section>
+</main>
+
+<footer><div class="wrap foot">
+  <a class="brand" href="#top"><i></i>WirelessConnect</a>
+  <a href="https://github.com/ranasheikh11/wirelessconnector">GitHub</a>
+  <a href="https://github.com/ranasheikh11/wirelessconnector/releases">Releases</a>
+  <a href="https://github.com/ranasheikh11/wirelessconnector/issues">Report a problem</a>
+  <span class="r">Made by Jronix Software Solutions. Mirroring by <a href="https://github.com/Genymobile/scrcpy">scrcpy</a>.</span>
+</div></footer>
 
 <script>
-  function copyInstallCmd(el) {
-    const text = el.querySelector('.cmd-text').innerText;
-    const label = el.querySelector('.cmd-copy');
-    
-    navigator.clipboard.writeText(text).then(() => {
-      label.innerText = 'Copied!';
-      label.style.background = '#30D158';
-      label.style.color = '#fff';
-      
-      setTimeout(() => {
-        label.innerText = 'Copy';
-        label.style.background = '';
-        label.style.color = '';
-      }, 2000);
-    });
+(function(){
+  var base='https://github.com/ranasheikh11/wirelessconnector/releases/latest/download/';
+  var ua=navigator.userAgent, p=navigator.platform||'';
+  var os=/Win/i.test(p)?'win':/Mac/i.test(p)?'mac':/Linux|X11/i.test(p)&&!/Android/i.test(ua)?'linux':null;
+  var map={mac:['macOS','WirelessConnect-macOS.dmg'],win:['Windows','WirelessConnect-Windows.zip'],linux:['Linux','WirelessConnect-Linux.tar.gz']};
+  if(os){
+    var b=document.getElementById('primary-dl');
+    b.textContent='Download for '+map[os][0];
+    b.href=base+map[os][1];
+    document.getElementById('dl-fine').innerHTML='Free. Also for the other computers: <a href="#download">all downloads</a>. <a href="https://github.com/ranasheikh11/wirelessconnector">Source on GitHub</a>';
+    var row=document.querySelector('.dl-row[data-os="'+os+'"]'); if(row) row.classList.add('me');
   }
+})();
 </script>
 </body>
 </html>
